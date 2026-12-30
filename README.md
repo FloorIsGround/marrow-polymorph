@@ -80,6 +80,4 @@ independently. The [reference notes](docs/reference.md) describe the observed
 behavior and link to the original license and artwork grant. This project is
 unaffiliated with Illusive Soulworks, Mojang or Microsoft.
 
-Licensed under **LGPL-3.0-or-later**. The [notice](NOTICE),
-[license](LICENSE), [upstream notice](LICENSE-UPSTREAM),
-[GNU GPLv3](COPYING) and [GNU LGPLv3](COPYING.LESSER.txt) accompany the source.
+Licensed under **MIT AND LGPL-3.0-or-later** (clean-room Blood code under [MIT](LICENSE-MIT); six upstream GUI sprites under [LGPL-3.0-or-later](COPYING.LESSER.txt)). See [LICENSE](LICENSE), [NOTICE](NOTICE), [upstream notice](LICENSE-UPSTREAM), [GNU GPLv3](COPYING) and [GNU LGPLv3](COPYING.LESSER.txt).
