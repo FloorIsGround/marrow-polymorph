@@ -72,6 +72,12 @@ def check_mp(case, outcome, scenarios):
         if "yellow_8" in states:
             for n in range(8, 0, -1):
                 check_selection(states[f"yellow_{n}"], states[f"white_{n}"])
+        if "selector_ready" in states:
+            for label in ("selector_ready", "dismiss_open", "dismissed"):
+                require((client / (label + ".png")).is_file(), "Missing dismissal frame")
+                require(inputs(states["before"]) == inputs(states[label]),
+                        "Opening or dismissing the strip changed the menu")
+                require(states[label]["client"]["synth_queue_len"] == 0, "Mouse input still queued")
         for labels in [("named", "custom", "enchanted", "damaged"), ("smith_plain", "smith_patched"),
                        ("late_spare",)]:
             if labels[0] + "_before" not in states:

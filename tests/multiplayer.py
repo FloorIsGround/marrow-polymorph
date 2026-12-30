@@ -122,6 +122,16 @@ class Scenario:
         self.add("logs_contains", target="server", pattern="CHOICE_PROOF " + result)
         self.state(name)
 
+    def dismissal_frame(self, name):
+        # A menu snapshot can arrive before its first rendered frame.
+        # Record what a player can actually see before clicking slot 0.
+        if self.name == "standalone":
+            self.move()
+            self.add("assert_state", path="client.synth_queue_len", equals=0, timeout_ms=8000)
+            self.add("wait", frames=3, timeout_ms=15000)
+            self.state(name)
+            self.shot(name)
+
     def barrier(self, name):
         self.add("barrier", name=name, timeout_ms=100000)
 
@@ -161,8 +171,11 @@ def basic(s, viewer=False):
     s.place()
     s.slot(0, "blue_dye", 2)
     s.witness("before", "grid=3 input=dirt x5 slot=0 meta=0 output=blue x2 match=blue")
+    s.dismissal_frame("selector_ready")
     s.press()
+    s.dismissal_frame("dismiss_open")
     s.click(0)  # outside the strip, but on a real slot
+    s.dismissal_frame("dismissed")
     s.slot(1, "dirt", 5)
     s.cursor()
     s.press()

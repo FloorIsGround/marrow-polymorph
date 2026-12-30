@@ -138,6 +138,18 @@ produce twelve planks in both cases. With the example pack and selector,
 the server inventory must contain three red and four blue dye after five dirt
 are consumed. The milk case must leave one empty bucket and two pink dye.
 
+The standalone replay records the selector before opening, while the strip
+is open, after clicking the result slot to dismiss it and after reopening.
+The audit compares the revision, all 46 slots and the cursor. With Pillow
+installed, also check the actual frames. The offline multiplayer warning
+can cover the top 56 GUI pixels immediately after joining. This check uses
+the button and the visible lower edges of both tiles. The integrated
+scenarios below test the full strip without the warning.
+
+```bash
+python3 tools/pixels.py "$run"/selected/*/*/*/clients/Amber --scale 2 --dismissal
+```
+
 `transactions` checks an oak-only ingredient alongside an ingredient that
 accepts any plank. Both the oak and birch stacks must remain in place until
 the player takes the item. A second conflict uses milk and water buckets

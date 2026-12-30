@@ -225,6 +225,37 @@ test "A stale row cannot send a display ID after a book change or menu change" {
     assert actions(s) == 0
 }
 
+test "Only an open strip can dismiss a result click before a normal craft" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    fixture(s, 2, false, 5, 0, 0, 0)
+    // Menu data can arrive before the first render. Coordinates alone
+    // cannot activate a control the player has never seen.
+    assert !press(s, 284, 73)
+    assert !press(s, 284, 95)
+    assert actions(s) == 0
+    frame(s)
+    assert press(s, 284, 73)
+    for _ in 0u32..4u32 { frame(s) }
+    assert press(s, 284, 95)
+    frame(s)
+    assert !press(s, 284, 95)
+    assert actions(s) == 0
+    // A stale displayed strip must still own the click pair when an
+    // inventory change arrives between rendering and pressing slot 0.
+    assert press(s, 284, 73)
+    frame(s)
+    fixture(s, 3, false, 5, 0, 0, id("minecraft:dirt"))
+    assert press(s, 284, 95)
+    frame(s)
+    assert !press(s, 284, 95)
+    assert actions(s) == 0
+}
+
 test "No blind retry after a rejection, wrong take count, or patch change" {
     let s = marrow.sim_new()
     defer {

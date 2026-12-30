@@ -14,7 +14,7 @@ inventory, block and menu observations in the server log.
 | Scenario | Steps passed | Server checks | Observed result |
 | --- | ---: | ---: | --- |
 | Conflict control, no client mods | 47/47 | 2 | Three dirt gave six blue dye through pickup and quick-move. |
-| Selector as the sole client mod | 246/246 | 9 | Five dirt gave three red and four blue dye. The alternate milk recipe returned its bucket. |
+| Selector as the sole client mod | 264/264 | 9 | Reopening after outside dismissal kept all inputs. Five dirt gave three red and four blue dye. The alternate milk recipe returned its bucket. |
 | Transactions | 183/183 | 12 | Overlapping plank ingredients stayed in their slots. Two filled buckets returned two empty buckets. Late spares prevented placement and repeat requests. |
 | Repeated switches | 346/346 | 4 | Eight alternate crafts and one default craft gave sixteen yellow and one white dye. Each switch changed only the result. |
 | Capacity | 109/109 | 3 | A full inventory stopped further crafting. All 64 inputs accounted for two red and 124 blue dye. |
@@ -32,6 +32,14 @@ yield and the selector to render. A separate server trace then showed
 yellow ×2 at revision 8 and white ×1 at revision 9 with both inputs intact.
 No automatic retry was added. Wait for the button to return before switching.
 
+In a separate replay at about 1.5 frames per second, a fixed delay between
+pressing the selector and clicking the result was shorter than a single
+frame. That second click performed a normal craft. The replay had no
+evidence that the strip was open. The standalone test now captures the
+button, open strip, dismissal and reopening separately. It checks that
+clicking the result while the strip is shown leaves the cursor, all slots
+and the menu revision unchanged.
+
 The regular selector uses only the vanilla recipe-book placement request.
 The separate [diagnostic cases](api-reproducer.md) bypass it to test the
 host API. The raw placement case passed 194 steps and the smithing case
@@ -42,9 +50,9 @@ its custom name and enchantment.
 
 ## Rendering and packaging
 
-* All 17 Blood tests passed with the default runner, native release,
+* All 18 Blood tests passed with the default runner, native release,
   AddressSanitizer and UndefinedBehaviorSanitizer. Marrow passed the same
-  17 tests. In VM-only mode the seven pure tests passed. The ten host
+  18 tests. In VM-only mode the seven pure tests passed. The eleven host
   tests require native execution. Lint, strict wiring, texture references
   and sandbox checks passed.
 * Both editable layers were extracted and compiled together. Inspection

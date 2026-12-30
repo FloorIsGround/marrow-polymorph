@@ -9,7 +9,7 @@ from PIL import Image
 ASSETS = Path(__file__).resolve().parents[1] / "mod/assets/polymorph/textures/gui/sprites"
 
 
-def verify(directory, scale, viewer=None):
+def verify(directory, scale, viewer=None, dismissal=False):
     with Image.open(directory / "open.png") as shot:
         width, height = shot.size
     gui_w = (width + scale - 1) // scale
@@ -29,6 +29,10 @@ def verify(directory, scale, viewer=None):
             if sprite.size != (side, side):
                 raise ValueError(f"Unexpected sprite size for {key}")
             for y in range(side):
+                # The offline multiplayer join warning can cover GUI rows
+                # 0..55. The lower edge of both frames is always visible.
+                if dismissal and side == 25 and top + y < 56:
+                    continue
                 for x in range(side):
                     expected = sprite.getpixel((x, y))
                     # Ignore transparency, item art and stack counts. Tooltip
@@ -58,6 +62,24 @@ def verify(directory, scale, viewer=None):
                 key += "_highlighted"
             check(name, key, x0 + 25 * i, cy - 56, hovered == i)
 
+    if dismissal:
+        if (width, height, scale) != (960, 540, 2):
+            raise ValueError("The standalone replay uses 960×540 at GUI scale 2")
+        # The visible current frame must disappear when slot zero is
+        # clicked, while the selector button stays on the unchanged menu.
+        for name in ("selector_ready", "dismissed"):
+            check(name, "selector_button", cx - 8, cy - 30)
+            with Image.open(directory / (name + ".png")) as capture:
+                for x in range((cx - 24) * scale, (cx + 1) * scale):
+                    for y in range(max(56, cy - 56) * scale, (cy - 31) * scale):
+                        if capture.getpixel((x, y))[:3] == (14, 97, 48):
+                            raise ValueError(f"Unexpected current output frame in {name}")
+        strip("dismiss_open", 2, 0)
+        strip("open", 2, 0)
+        print(f"{width}×{height} at {scale}×, closed, open, dismissed, reopened. "
+              f"{compared} exact opaque pixels")
+        return
+
     check("closed", "selector_button", cx - 8, cy - 30)
     check("button", "selector_button_highlighted", cx - 8, cy - 30)
     strip("open", 2, 0)
@@ -81,5 +103,6 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path, help="Fleet case directory containing open.png")
     parser.add_argument("--scale", type=int, required=True, choices=[2, 3, 4])
     parser.add_argument("--viewer", choices=["emi", "jei"], help="Mask the tested viewer's tooltip area")
+    parser.add_argument("--dismissal", action="store_true", help="Check the standalone result-click sequence")
     args = parser.parse_args()
-    verify(args.directory, args.scale, args.viewer)
+    verify(args.directory, args.scale, args.viewer, args.dismissal)
