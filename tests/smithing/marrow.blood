@@ -1,0 +1,15 @@
+Mod {
+    id: "smith-proof"
+    name: "Smithing choice fixture"
+    version: "0.1.0"
+    description: "Requests one conflicting smithing display in a disposable test world."
+    license: "LGPL-3.0-or-later"
+    authors: ["Marrow Polymorph contributors"]
+    sdk: "^0.3.26"
+    mc: ["26.4.1"]
+    namespaces: ["choiceproof"]
+    side: .Both
+    caps: [.Input, .Hud, .MenuWrite]
+    hooks: [.Input]
+    deps: []
+}

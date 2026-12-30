@@ -1,0 +1,180 @@
+namespace choiceproof
+
+// Disposable feasibility fixture. The server only reads authenticated, current menu state.
+// J snapshots. K/L request the first/second fixture display via the vanilla recipe book.
+priv const CHANNEL: str = "choiceproof:read"
+
+pub fn on_init() needs { marrow.Core } {
+    marrow.Core.log(.Info, "CHOICE_PROOF init")
+}
+
+priv fn hash(id: str) -> u64 { std.hash.xxh64(id, 0u64) }
+
+priv fn color(h: u64) -> str {
+    if h == hash("minecraft:red_dye") { return "red" }
+    if h == hash("minecraft:blue_dye") { return "blue" }
+    if h == hash("minecraft:lime_dye") { return "lime" }
+    if h == hash("minecraft:green_dye") { return "green" }
+    if h == hash("minecraft:cyan_dye") { return "cyan" }
+    if h == hash("minecraft:pink_dye") { return "pink" }
+    if h == hash("minecraft:bucket") { return "bucket" }
+    if h == hash("minecraft:milk_bucket") { return "milk" }
+    if h == hash("minecraft:dirt") { return "dirt" }
+    if h == hash("minecraft:gravel") { return "gravel" }
+    if h == hash("minecraft:yellow_dye") { return "yellow" }
+    if h == hash("minecraft:white_dye") { return "white" }
+    if h == hash("minecraft:orange_dye") { return "orange" }
+    if h == hash("minecraft:black_dye") { return "black" }
+    if h == hash("minecraft:magenta_dye") { return "magenta" }
+    if h == hash("minecraft:purple_dye") { return "purple" }
+    if h == hash("minecraft:brown_dye") { return "brown" }
+    if h == hash("minecraft:gray_dye") { return "gray" }
+    if h == hash("minecraft:clay_ball") { return "clay_ball" }
+    if h == hash("minecraft:oak_planks") { return "oak_planks" }
+    if h == hash("minecraft:feather") { return "feather" }
+    if h == hash("minecraft:bow") { return "bow" }
+    if h == hash("minecraft:spider_eye") { return "spider_eye" }
+    if h == hash("minecraft:flint") { return "flint" }
+    if h == 0u64 { return "empty" }
+    "other"
+}
+
+priv fn target(h: u64, second: bool) -> u64 {
+    if h == hash("minecraft:clay_ball") {
+        return if second { hash("minecraft:white_dye") } else { hash("minecraft:yellow_dye") }
+    }
+    if h == hash("minecraft:bow") {
+        return if second { hash("minecraft:orange_dye") } else { hash("minecraft:black_dye") }
+    }
+    if h == hash("minecraft:oak_planks") || h == hash("minecraft:feather") {
+        return if second { hash("minecraft:magenta_dye") } else { hash("minecraft:purple_dye") }
+    }
+    if h == hash("minecraft:dirt") {
+        return if second { hash("minecraft:blue_dye") } else { hash("minecraft:red_dye") }
+    }
+    if h == hash("minecraft:milk_bucket") {
+        return if second { hash("minecraft:pink_dye") } else { hash("minecraft:cyan_dye") }
+    }
+    if h == hash("minecraft:gravel") {
+        return if second { hash("minecraft:green_dye") } else { hash("minecraft:lime_dye") }
+    }
+    0u64
+}
+
+pub fn on_input() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.MenuWrite, marrow.Net } {
+    let .Some(ev) = marrow.Input.raw_event() else { return }
+    if ev.kind != marrow.RAW_INPUT_KEY || ev.action != marrow.RAW_INPUT_ACTION_PRESS { return }
+    if ev.code != marrow.KEY_J.to_i32() && ev.code != marrow.KEY_K.to_i32() && ev.code != marrow.KEY_L.to_i32() { return }
+    let .Some(m) = marrow.Ui.menu_info() else { return }
+    if m.slot_count != 46 && m.slot_count != 39 { return }
+    marrow.Core.cancel_event()
+    let send = marrow.Net.send_server(marrow.channel_hash(CHANNEL), [1u8])
+    let slots = [marrow.stack_handle_empty(); 46]
+    let n = marrow.Ui.menu_slots(mut slots)
+    let source = if m.slot_count == 39 { 0u64 } else { 1u64 }
+    let end = if m.slot_count == 39 { 1u64 } else if m.container_id == 0 { 5u64 } else { 10u64 }
+    let input = 0u64
+    for i in source..end {
+        if slots[i].amount > 0 {
+            let h = slots[i].key.bits
+            let name = color(h)
+            let meta = marrow.Ui.menu_item_meta(i.to_u32())
+            marrow.Core.log(.Info, "CHOICE_PROOF cell=${i} item=${name} n=${slots[i].amount} patch=${meta}")
+            if input == 0 || h == hash("minecraft:clay_ball") { input = h }
+        }
+    }
+    let table = m.menu_type_hash == hash("minecraft:crafting")
+    let data = [marrow.menu_slot_meta_empty(); 46]
+    let size = marrow.Ui.menu_slot_meta(mut data)
+    let result = data[0]
+    let name = color(slots[0].key.bits)
+    marrow.Core.log(.Info, "CHOICE_PROOF table=${table} player=${m.player_slot_count} size=${size} result=${name} x=${result.x} y=${result.y} type=${result.section} flags=${result.flags} revision=${m.state_id}")
+    let which = color(input)
+    let rev = marrow.Ui.recipes_revision()
+    marrow.Core.log(.Info, "CHOICE_PROOF menu=${m.container_id} n=${n} first=${which} rev=${rev} sent=${send}")
+    let output = target(input, ev.code == marrow.KEY_L.to_i32())
+    if output == 0 || ev.code == marrow.KEY_J.to_i32() { return }
+    let entries = [marrow.recipe_info_empty(); 96]
+    let start = 0u32
+    while start < marrow.RECIPE_MAX_COUNT {
+        let count = marrow.Ui.recipes(start, mut entries)
+        if count == 0 { break }
+        for i in 0u64..count.to_u64() {
+            let entry = entries[i]
+            if entry.result_hash != output { continue }
+            let pair = input == hash("minecraft:clay_ball") || input == hash("minecraft:feather") || input == hash("minecraft:oak_planks")
+            if entry.ingredient_count != (if pair { 2u32 } else { 1u32 }) { continue }
+            let ingredient = [0u64; 1]
+            let total = marrow.Ui.recipe_ingredient(entry.id, 0, mut ingredient)
+            if !pair && (total != 1 || ingredient[0] != input) { continue }
+            if pair {
+                let has_a = false
+                let has_b = false
+                let clay = input == hash("minecraft:clay_ball")
+                let a = if clay { hash("minecraft:dirt") } else { hash("minecraft:oak_planks") }
+                let b = if clay { hash("minecraft:clay_ball") } else { hash("minecraft:feather") }
+                for cell in 0u32..2u32 {
+                    let ids = [0u64; 256]
+                    let nalt = marrow.Ui.recipe_ingredient(entry.id, cell, mut ids).to_u64()
+                    if nalt == 0 || nalt > 256 { continue }
+                    for item in ids[0..nalt] {
+                        if item == a { has_a = true }
+                        if item == b { has_b = true }
+                    }
+                }
+                if !has_a || !has_b { continue }
+            }
+            let table_recipe = entry.station_hash == hash("minecraft:crafting_table")
+            marrow.Core.log(.Info, "CHOICE_PROOF kind=${entry.kind} table_recipe=${table_recipe} width=${entry.width} height=${entry.height} cell_count=${entry.ingredient_count}")
+            let all = (ev.mods & marrow.MOD_SHIFT) != 0
+            let queued = marrow.MenuWrite.menu_place_recipe(m.container_id, entry.id, all)
+            let chosen = color(output)
+            marrow.Core.log(.Info, "CHOICE_PROOF place=${chosen} id=${entry.id} max=${all} queued=${queued}")
+            return
+        }
+        start += count
+    }
+    marrow.Core.log(.Info, "CHOICE_PROOF no matching display")
+}
+
+pub fn on_net_c2s() needs { marrow.Core, marrow.WorldRead, marrow.Net } {
+    let payload = [0u8; 1]
+    for _ in 0u32..16u32 {
+        let .Some((pid, n)) = marrow.Net.recv(marrow.channel_hash(CHANNEL), mut payload) else { break }
+        if n != 1 || payload[0] != 1 || pid == 0 { continue }
+        let .Some(menu) = marrow.WorldRead.player_menu_info(pid, -1) else { continue }
+        let dim = marrow.WorldRead.player_dim(pid)
+        let cid = menu.container_id
+        if menu.slot_count == 46 {
+            let w = if cid == 0 { 2u8 } else { 3u8 }
+            let cells = w.to_u64() * w.to_u64()
+            let grid = [marrow.stack_handle_empty(); 9]
+            let rem = [marrow.stack_handle_empty(); 9]
+            let first = 0u64
+            for i in 0u64..cells {
+                grid[i] = marrow.WorldRead.player_menu_slot_get(pid, cid, i.to_u32() + 1)
+                if grid[i].amount > 0 { first = i }
+            }
+            let actual = marrow.WorldRead.player_menu_slot_get(pid, cid, 0)
+            let matched = marrow.WorldRead.match_crafting(dim, w, w, grid[0..cells], mut rem[0..cells])
+            let input = color(grid[first].key.bits)
+            let result = color(actual.key.bits)
+            let found = color(matched.key.bits)
+            let rest = color(rem[first].key.bits)
+            marrow.Core.log(.Info, "CHOICE_PROOF grid=${w} input=${input} x${grid[first].amount} slot=${first} meta=${grid[first].aux_val} output=${result} x${actual.amount} match=${found} rem=${rest} state=${menu.state_id} pid=${pid}")
+        } else if menu.slot_count == 39 {
+            let input = marrow.WorldRead.player_menu_slot_get(pid, cid, 0)
+            let actual = marrow.WorldRead.player_menu_slot_get(pid, cid, 2)
+            let result = color(actual.key.bits)
+            let source = color(input.key.bits)
+            if input.amount > 0 {
+                if marrow.WorldRead.match_cooking(dim, marrow.COOKING_SMELTING, input.key.bits, input.aux_val.to_u32()) is .Some(cook) {
+                    let found = color(cook.result.key.bits)
+                    marrow.Core.log(.Info, "CHOICE_PROOF furnace input=${source} x${input.amount} output=${result} match=${found} ticks=${cook.cooking_time} pid=${pid}")
+                }
+            } else {
+                marrow.Core.log(.Info, "CHOICE_PROOF furnace input=empty output=${result} x${actual.amount} pid=${pid}")
+            }
+        }
+    }
+}

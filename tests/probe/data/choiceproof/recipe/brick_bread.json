@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:brick"
+  ],
+  "result": {
+    "id": "minecraft:bread",
+    "count": 1
+  }
+}

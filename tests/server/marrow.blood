@@ -1,0 +1,15 @@
+Mod {
+    id: "choice-data"
+    name: "Recipe conflicts for server testing"
+    version: "0.1.0"
+    description: "Disposable test world only. Provides example data pack recipes without a client mod."
+    license: "LGPL-3.0-or-later"
+    authors: ["Marrow Polymorph contributors"]
+    sdk: "^0.3.26"
+    mc: ["26.4.1"]
+    namespaces: ["choiceproof"]
+    side: .Server
+    caps: []
+    hooks: [.Init]
+    deps: []
+}

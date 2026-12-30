@@ -1,0 +1,464 @@
+namespace polymorph
+
+priv fn sample_stack(item: str, amount: i64) -> marrow.StackHandle {
+    let h = marrow.stack_handle_empty()
+    h.key.bits = id(item)
+    h.amount = amount
+    h
+}
+
+priv fn add_recipe(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, display: u32, item: str, n: u32, tag: bool) {
+    let r = marrow.recipe_info_empty()
+    r.id = display
+    r.kind = marrow.RECIPE_KIND_SHAPELESS
+    r.result_hash = id(item)
+    r.result_count = n
+    r.station_hash = id("minecraft:crafting_table")
+    let alt = Vec.new<u64>()
+    alt.push(id("minecraft:dirt"))
+    if tag { alt.push(id("minecraft:gravel")) }
+    assert marrow.sim_put_recipe(s, r, [move alt])
+}
+
+priv fn setup(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    let world = marrow.world_identity_empty()
+    world.world_epoch = 1
+    world.dim_epoch = 1
+    world.world_id[0] = 42
+    world.source = marrow.WORLD_SOURCE_REMOTE_VANILLA
+    marrow.sim_set_world_identity(s, world)
+    let player = marrow.player_vitals_empty()
+    player.game_mode = marrow.GAME_MODE_SURVIVAL
+    player.health = 20.0f32
+    marrow.sim_set_player_vitals(s, 0, .Some(player))
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        st.viewport_w = 480
+        st.viewport_h = 270
+        st.record_draws = true
+    })
+    marrow.sim_set_registry_ids(s, id("minecraft:item"), ["minecraft:red_dye", "minecraft:dirt", "minecraft:blue_dye", "minecraft:gravel"])
+    add_recipe(s, 0, "minecraft:red_dye", 1, true)
+    add_recipe(s, 7, "minecraft:blue_dye", 2, false)
+    add_recipe(s, 9, "minecraft:red_dye", 1, false)
+}
+
+priv fn fixture(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, rev: i32, red: bool, amount: i64,
+                gained: i64, held: i64, spare: u64) {
+    let values = [marrow.stack_handle_empty(); 46]
+    let meta = [marrow.menu_slot_meta_empty(); 46]
+    for i in 0u64..46u64 {
+        meta[i].w = 18
+        meta[i].h = 18
+        meta[i].flags = marrow.MENU_SLOT_FLAG_ACTIVE | marrow.MENU_SLOT_FLAG_MAY_PICKUP
+        meta[i].section = marrow.MENU_SLOT_SECTION_INPUT
+        meta[i].stack_max_stack = 64
+        meta[i].max_stack = 64
+        if i > 0 { meta[i].container_slot = ((i - 1) % 36).to_u16() }
+        if i >= 10 {
+            meta[i].flags |= marrow.MENU_SLOT_FLAG_PLAYER_INV
+            meta[i].section = if i >= 37 { marrow.MENU_SLOT_SECTION_HOTBAR } else { marrow.MENU_SLOT_SECTION_INVENTORY }
+        }
+    }
+    meta[0].x = 275
+    meta[0].y = 86
+    meta[0].flags |= marrow.MENU_SLOT_FLAG_RESULT | marrow.MENU_SLOT_FLAG_FAKE
+    meta[0].section = marrow.MENU_SLOT_SECTION_RESULT
+    if amount > 0 {
+        values[0] = if red { sample_stack("minecraft:red_dye", 1) } else { sample_stack("minecraft:blue_dye", 2) }
+        meta[0].eq_id = if red { 3u64 } else { 2u64 }
+        values[1] = sample_stack("minecraft:dirt", amount)
+        meta[1].eq_id = 1
+    }
+    if gained > 0 {
+        values[37] = sample_stack("minecraft:red_dye", gained)
+        meta[37].eq_id = 3
+    }
+    if spare != 0 {
+        values[45].key.bits = spare
+        values[45].amount = 1
+        meta[45].eq_id = 4
+    }
+    let screen = marrow.menu_screen_info_empty()
+    screen.screen_gen = 5
+    screen.container_id = 4
+    let cursor = marrow.stack_handle_empty()
+    if held > 0 {
+        cursor = sample_stack("minecraft:red_dye", held)
+        screen.carried_eq_id = 3
+        screen.carried_max_stack = 64
+    }
+    marrow.sim_set_menu(s, id("minecraft:crafting"), 4, rev, 36, values, cursor, [])
+    marrow.sim_set_menu_screen_meta(s, screen, meta)
+}
+
+priv fn press(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, x: i32, y: i32) -> bool {
+    let ev = marrow.screen_mouse_event_empty()
+    ev.x = x.to_f64()
+    ev.y = y.to_f64()
+    ev.button = 0
+    let consumed = false
+    for k in 0u8..2u8 {
+        ev.kind = k
+        marrow.sim_set_event_cancelled(s, false)
+        marrow.sim_set_screen_mouse_event(s, .Some(ev))
+        provide { marrow.SimHost(s) } { on_screen_mouse() }
+        if k == 0 { consumed = marrow.sim_event_cancelled(s) }
+        else { assert consumed == marrow.sim_event_cancelled(s) }
+    }
+    consumed
+}
+
+priv fn actions(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u64 {
+    std.sync.Shared.with_mutex<marrow.SimState, u64>(s, |mut st: marrow.SimState| -> u64 {
+        for act in st.menu_actions {
+            assert act.op == marrow.SIM_MENU_ACT_PLACE_RECIPE && !act.use_max_items
+            assert act.container_id == 4 && act.recipe_id == 0
+        }
+        st.menu_actions.len()
+    })
+}
+
+priv fn frame(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    let ctx = marrow.hud_phase_context_empty(marrow.HUD_PHASE_CONTAINER_WIDGETS)
+    marrow.sim_set_hud_phase_context(s, .Some(ctx))
+    provide { marrow.SimHost(s) } { on_hud_phase() }
+    marrow.sim_set_hud_phase_context(s, .None)
+}
+
+test "Only confirmed placement is retained, never a predicted or uncollected result" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    fixture(s, 1, false, 3, 0, 0, 0)
+    frame(s)
+    assert !press(s, 185, 81)
+    assert press(s, 284, 73)
+    frame(s)
+    assert press(s, 297, 51)
+    assert actions(s) == 1
+    frame(s)
+    assert press(s, 284, 95)
+    fixture(s, 2, true, 3, 0, 0, 0)
+    frame(s)
+    assert !press(s, 284, 95)
+    fixture(s, 2, false, 2, 0, 1, 0)
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        st.menu_slots[0] = marrow.stack_handle_empty()
+        st.menu_slot_meta[0].eq_id = 0
+    })
+    frame(s)
+    assert actions(s) == 1
+    fixture(s, 3, false, 2, 0, 1, 0)
+    frame(s)
+    assert actions(s) == 2
+    fixture(s, 4, true, 2, 1, 0, 0)
+    frame(s)
+    assert actions(s) == 2
+    fixture(s, 5, true, 2, 1, 0, 0)
+    frame(s)
+    assert !press(s, 284, 95)
+    fixture(s, 6, false, 1, 2, 0, 0)
+    frame(s)
+    assert actions(s) == 3
+    fixture(s, 7, true, 1, 2, 0, 0)
+    frame(s)
+    assert !press(s, 284, 95)
+    fixture(s, 8, false, 0, 3, 0, 0)
+    frame(s)
+    assert actions(s) == 3 && !press(s, 284, 73)
+}
+
+test "Spare items, tag substitutions, component patches and carried items fail closed" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    for item in ["minecraft:dirt", "minecraft:gravel"] {
+        fixture(s, 1, false, 3, 0, 0, id(item))
+        frame(s)
+        assert !press(s, 284, 73)
+    }
+    fixture(s, 2, false, 3, 0, 1, 0)
+    frame(s)
+    assert !press(s, 284, 73)
+    fixture(s, 3, false, 3, 0, 0, 0)
+    for slot in 0u32..2u32 {
+        for patch in [1u32, 0xffffffffu32] {
+            marrow.sim_set_menu_item_meta(s, slot, patch)
+            frame(s)
+            assert !press(s, 284, 73)
+        }
+        marrow.sim_set_menu_item_meta(s, slot, 0)
+    }
+    frame(s)
+    assert press(s, 284, 73)
+    marrow.sim_set_menu_item_meta(s, 1, 3)
+    assert press(s, 297, 51)
+    assert actions(s) == 0
+}
+
+test "A stale row cannot send a display ID after a book change or menu change" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    fixture(s, 1, false, 3, 0, 0, 0)
+    frame(s)
+    assert press(s, 284, 73)
+    add_recipe(s, 10, "minecraft:blue_dye", 2, false)
+    assert press(s, 297, 51) && actions(s) == 0
+    frame(s)
+    assert press(s, 284, 73)
+    fixture(s, 2, false, 2, 0, 0, 0)
+    assert press(s, 297, 51) && actions(s) == 0
+    frame(s)
+    assert press(s, 284, 73)
+    assert press(s, 284, 95)
+    assert !press(s, 284, 95)
+    assert actions(s) == 0
+}
+
+test "No blind retry after a rejection, wrong take count, or patch change" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    fixture(s, 1, false, 3, 0, 0, 0)
+    frame(s)
+    assert press(s, 284, 73) && press(s, 297, 51)
+    fixture(s, 2, false, 3, 0, 0, 0)
+    frame(s)
+    assert actions(s) == 1 && !press(s, 284, 73)
+    fixture(s, 3, false, 4, 0, 0, 0)
+    frame(s)
+    assert press(s, 284, 73) && press(s, 297, 51)
+    fixture(s, 4, true, 4, 0, 0, 0)
+    frame(s)
+    assert !press(s, 284, 95)
+    fixture(s, 5, false, 3, 2, 0, 0)
+    frame(s)
+    assert actions(s) == 2
+    assert press(s, 284, 73) && press(s, 297, 51)
+    fixture(s, 6, true, 3, 2, 0, 0)
+    frame(s)
+    assert !press(s, 284, 95)
+    fixture(s, 7, false, 2, 3, 0, 0)
+    marrow.sim_set_menu_item_meta(s, 1, 10)
+    frame(s)
+    assert actions(s) == 3
+}
+
+test "The same item with different counts is selectable for one layer only" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    add_recipe(s, 11, "minecraft:red_dye", 2, false)
+    fixture(s, 1, false, 2, 0, 0, 0)
+    frame(s)
+    assert !press(s, 284, 73)
+    fixture(s, 2, false, 1, 0, 0, 0)
+    frame(s)
+    assert press(s, 284, 73)
+    assert press(s, 283, 51)
+    assert actions(s) == 1
+}
+
+priv fn mouse(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, kind: u8, button: i32,
+              x: i32, y: i32, flags: u8) -> bool {
+    let ev = marrow.screen_mouse_event_empty()
+    ev.kind = kind
+    ev.button = button
+    ev.x = x.to_f64()
+    ev.y = y.to_f64()
+    ev.flags = flags
+    marrow.sim_set_event_cancelled(s, false)
+    marrow.sim_set_screen_mouse_event(s, .Some(ev))
+    provide { marrow.SimHost(s) } { on_screen_mouse() }
+    marrow.sim_event_cancelled(s)
+}
+
+test "A chord cannot activate a tile and each captured button owns its drag and release" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    fixture(s, 1, false, 3, 0, 0, 0)
+    frame(s)
+    let down = marrow.SCREEN_MOUSE_PRESS_PRE
+    let up = marrow.SCREEN_MOUSE_RELEASE_PRE
+    let drag = marrow.SCREEN_MOUSE_DRAG_PRE
+    assert !mouse(s, down, 0, 284, 73, marrow.SCREEN_MOUSE_FLAG_CONSUMED)
+    assert !mouse(s, up, 0, 284, 73, 0)
+    assert mouse(s, down, 0, 284, 73, 0)
+    assert mouse(s, down, 1, 297, 51, 0)
+    assert mouse(s, down, 31, 284, 95, 0)
+    assert mouse(s, drag, 0, 284, 95, 0)
+    assert mouse(s, drag, 31, 284, 95, 0)
+    assert mouse(s, up, 0, 284, 95, 0)
+    assert !mouse(s, up, 0, 284, 95, 0)
+    assert mouse(s, up, 31, 284, 95, 0)
+    assert mouse(s, up, 1, 284, 95, 0)
+    assert actions(s) == 0
+    assert press(s, 272, 51)
+    assert actions(s) == 0
+    assert !press(s, 297, 51)
+    assert press(s, 284, 73) && press(s, 297, 51)
+    assert actions(s) == 1
+}
+
+test "Late responses cannot authorize repeat placement or keep ordinary clicks blocked" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    fixture(s, 1, false, 3, 0, 0, 0)
+    frame(s)
+    assert press(s, 284, 73) && press(s, 297, 51)
+    assert press(s, 284, 95)
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        st.time_ns += 2_000_000_001
+    })
+    frame(s)
+    assert !press(s, 284, 95)
+    fixture(s, 2, true, 3, 0, 0, 0)
+    frame(s)
+    assert !press(s, 284, 95)
+    fixture(s, 3, false, 2, 1, 0, 0)
+    frame(s)
+    assert actions(s) == 1
+    assert press(s, 284, 73) && press(s, 297, 51)
+    fixture(s, 4, true, 2, 1, 0, 0)
+    frame(s)
+    assert !press(s, 284, 95)
+    assert press(s, 284, 95)
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        st.time_ns += 5_000_000_001
+    })
+    frame(s)
+    assert !press(s, 284, 95)
+    fixture(s, 5, false, 1, 2, 0, 0)
+    frame(s)
+    assert actions(s) == 2
+    assert expired(2, 1, 999)
+}
+
+test "No placement after a world switch, stale book or screen generation during a take" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    for i in 1u32..4u32 {
+        fixture(s, 1, false, 3, 0, 0, 0)
+        frame(s)
+        assert press(s, 284, 73) && press(s, 297, 51)
+        fixture(s, 2, true, 3, 0, 0, 0)
+        frame(s)
+        assert !press(s, 284, 95)
+        fixture(s, 3, false, 2, 1, 0, 0)
+        if i == 1 {
+            let world = marrow.world_identity_empty()
+            world.world_epoch = 2
+            world.dim_epoch = 1
+            world.world_id[0] = 43
+            world.source = marrow.WORLD_SOURCE_REMOTE_VANILLA
+            marrow.sim_set_world_identity(s, world)
+        } else if i == 2 { add_recipe(s, 91, "minecraft:red_dye", 1, false) }
+        else {
+            std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+                let .Some(info) = st.menu_screen_info else { assert false; return }
+                info.screen_gen += 1
+                st.menu_screen_info = .Some(info)
+            })
+        }
+        frame(s)
+        assert actions(s) == i.to_u64()
+    }
+}
+
+test "Inactive, synthetic, malformed and read-only slots are outside the menu contract" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    fixture(s, 1, false, 3, 0, 0, 0)
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        for i in 0u64..46u64 {
+            let slot = st.menu_slot_meta[i]
+            assert real_slot(i, slot)
+            for flag in [marrow.MENU_SLOT_FLAG_NON_INTERACTIVE, marrow.MENU_SLOT_FLAG_IGNORED,
+                         marrow.MENU_SLOT_FLAG_DESTROY_ITEM, marrow.MENU_SLOT_FLAG_CREATIVE_PICKER] {
+                let copy = slot
+                copy.flags |= flag
+                assert !real_slot(i, copy)
+            }
+            slot.flags &= ~marrow.MENU_SLOT_FLAG_MAY_PICKUP
+            assert !real_slot(i, slot)
+            slot = st.menu_slot_meta[i]
+            slot.w = 0
+            assert !real_slot(i, slot)
+            slot = st.menu_slot_meta[i]
+            slot.container_slot += 1
+            assert !real_slot(i, slot)
+        }
+        st.menu_slot_meta[1].flags |= marrow.MENU_SLOT_FLAG_FAKE
+    })
+    frame(s)
+    assert !press(s, 284, 73)
+    for flag in [marrow.MENU_SCREEN_FLAG_CREATIVE, marrow.MENU_SCREEN_FLAG_DISABLE_TWEAKS,
+                 marrow.MENU_SCREEN_FLAG_MARROW_SCREEN, marrow.MENU_SCREEN_FLAG_DISABLE_OVERLAYS,
+                 marrow.MENU_SCREEN_FLAG_NON_CONTAINER, marrow.MENU_SCREEN_FLAG_TEXT_FOCUSED,
+                 marrow.MENU_SCREEN_FLAG_INVENTORY_SCREEN, marrow.MENU_SCREEN_FLAG_MOUNT] {
+        let info = marrow.menu_screen_info_empty()
+        info.screen_gen = 1
+        info.container_id = 4
+        info.flags = flag
+        assert !clean_screen(info, 4)
+    }
+    assert read_stack(sample_stack("minecraft:dirt", 65), 1) is .None
+    assert read_stack(sample_stack("minecraft:dirt", 3), 0) is .None
+    assert read_stack(sample_stack("minecraft:dirt", -1), 1) is .None
+    assert read_stack(marrow.stack_handle_empty(), 1) is .None
+    assert actions(s) == 0
+}
+
+test "A full cursor or a missing registry entry cannot arm a repeat" {
+    let s = marrow.sim_new()
+    defer {
+        provide { marrow.SimHost(s) } { on_shutdown() }
+        marrow.sim_close(move s)
+    }
+    setup(s)
+    fixture(s, 1, false, 3, 0, 0, 0)
+    frame(s)
+    assert press(s, 284, 73) && press(s, 297, 51)
+    fixture(s, 2, true, 3, 0, 0, 0)
+    frame(s)
+    fixture(s, 3, true, 3, 0, 64, 0)
+    frame(s)
+    assert !press(s, 284, 95) && !press(s, 284, 95)
+    fixture(s, 4, false, 2, 1, 0, 0)
+    add_recipe(s, 55, "unknown:unregistered", 1, false)
+    frame(s)
+    assert !press(s, 284, 73)
+    assert actions(s) == 1
+}

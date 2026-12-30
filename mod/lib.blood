@@ -1,0 +1,129 @@
+namespace polymorph
+
+// No tick loop, inventory writes, packet channel, or persistent player data.
+// Every option routes through the normal recipe book for this exact menu.
+pub fn on_hud_phase() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.WorldRead, marrow.Data, marrow.MenuWrite } {
+    // Draw with the container widgets so vanilla items and tooltips are
+    // composited in the same order as the result slot.
+    let .Some(ctx) = marrow.Ui.hud_phase_context() else { return }
+    if ctx.phase != marrow.HUD_PHASE_CONTAINER_WIDGETS { return }
+    let .Some(menu) = marrow.Ui.menu_info() else { return }
+    if !workbench(menu) { return }
+    let .Some(lease) = marrow.state_claim_client<Client>(new_client) else { return }
+    defer marrow.state_release(move lease)
+    let .Some(table) = read_table(menu, lease.value.phase is .Taking) else { reset(mut lease.value); return }
+    observe(mut lease.value, move table, marrow.Core.wall_time_ns())
+    if lease.value.visible && !draw(lease.value) { reset(mut lease.value) }
+}
+
+pub fn on_hud_2d() needs { marrow.Core, marrow.Ui } {
+    let .Some(menu) = marrow.Ui.menu_info() else { return }
+    if !workbench(menu) { return }
+    let .Some(lease) = marrow.state_claim_client<Client>(new_client) else { return }
+    defer marrow.state_release(move lease)
+    if !lease.value.visible { return }
+    let .Some(screen) = marrow.Ui.menu_screen_info() else { return }
+    if screen.screen_gen == lease.value.last.session.screen && menu.state_id == lease.value.last.revision
+        && menu.container_id == lease.value.last.session.container { regions(lease.value) }
+}
+
+priv fn consume(mut c: Client, button: i32) needs { marrow.Core } {
+    c.consumed |= 1u32 << button.to_u32()
+    marrow.Core.cancel_event()
+}
+
+priv fn button_press(mut c: Client, m: marrow.MenuInfo, ev: marrow.ScreenMouseEvent, p: Point)
+        needs { marrow.Core, marrow.Ui, marrow.MenuWrite, marrow.WorldRead } {
+    let on_button = c.visible && inside(p, c.controls.button, 16)
+    let at = Point { x: c.last.center.x - 9, y: c.last.center.y - 9 }
+    let on_result = inside(p, at, 18)
+    if !c.expanded && !on_button {
+        if !on_result || ev.button > 1 { return }
+        if (c.phase is .Sent || c.phase is .Taking) && c.last.session.container == m.container_id {
+            consume(mut c, ev.button)
+            return
+        }
+        if !(c.phase is .Confirmed) || c.last.dragging { return }
+        let .Some(fresh) = read_table(m, false) else { reset(mut c); return }
+        if c.last != fresh { reset(mut c); return }
+        if fresh.carried.count > 0 && (ev.mods & marrow.MOD_SHIFT) == 0
+            && fresh.carried.count + fresh.result.count > fresh.carried_max { return }
+        // Vanilla owns this click. Observe its actual server-side result
+        // before considering a single re-selection for remaining inputs.
+        c.phase = .Taking
+        c.since = marrow.Core.wall_time_ns()
+        c.visible = false
+        return
+    }
+
+    // The row also consumes an outside click, including one over a slot.
+    // Acquire the pair even if the visible snapshot has since gone stale.
+    consume(mut c, ev.button)
+    let .Some(fresh) = read_table(m, false) else { reset(mut c); return }
+    if c.last != fresh { reset(mut c); return }
+    if on_button && ev.button == 0 {
+        if c.expanded { close_row(mut c) }
+        else {
+            c.expanded = true
+            let at_index = output_index(c.list, fresh.result) ?? 0u64
+            if at_index >= c.controls.visible { c.start = at_index + 1 - c.controls.visible }
+        }
+        click_sound()
+        return
+    }
+    if !c.expanded { return }
+    let start = c.start
+    close_row(mut c)
+    let .Some(i) = hit(c.controls, p) else { return }
+    if ev.button > 1 || start + i >= c.list.outputs.len() { return }
+    let option = c.list.outputs[start + i]
+    click_sound()
+    if fresh.result != option.output { send(mut c, fresh, option, marrow.Core.wall_time_ns()) }
+}
+
+priv fn route(mut c: Client, m: marrow.MenuInfo, ev: marrow.ScreenMouseEvent)
+        needs { marrow.Core, marrow.Ui, marrow.MenuWrite, marrow.WorldRead } {
+    if ev.button > 31 { return }
+    if ev.button >= 0 {
+        // Each consumed press owns its release. A second button pressed
+        // during that gesture must never dispatch a selection or slot click.
+        let bit = 1u32 << ev.button.to_u32()
+        if (c.consumed & bit) != 0 && (ev.kind == marrow.SCREEN_MOUSE_RELEASE_PRE
+            || ev.kind == marrow.SCREEN_MOUSE_DRAG_PRE) {
+            if ev.kind == marrow.SCREEN_MOUSE_RELEASE_PRE { c.consumed &= ~bit }
+            marrow.Core.cancel_event()
+            return
+        }
+        if ev.kind == marrow.SCREEN_MOUSE_PRESS_PRE { c.consumed &= ~bit }
+    }
+    if (ev.flags & marrow.SCREEN_MOUSE_FLAG_CONSUMED) != 0 { return }
+    if ev.kind == marrow.SCREEN_MOUSE_PRESS_PRE && ev.button >= 0 && c.consumed != 0 {
+        consume(mut c, ev.button)
+        return
+    }
+    let p = Point { x: ev.x.to_i32(), y: ev.y.to_i32() }
+    if ev.kind == marrow.SCREEN_MOUSE_SCROLL_PRE && c.expanded && hit(c.controls, p) is .Some(_) {
+        if ev.dy < 0.0f64 && c.start + c.controls.visible < c.list.outputs.len() { c.start += 1 }
+        if ev.dy > 0.0f64 && c.start > 0 { c.start -= 1 }
+        marrow.Core.cancel_event()
+        return
+    }
+    if ev.kind == marrow.SCREEN_MOUSE_PRESS_PRE && ev.button >= 0 { button_press(mut c, m, ev, p) }
+}
+
+pub fn on_screen_mouse() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.MenuWrite, marrow.WorldRead } {
+    let .Some(ev) = marrow.Input.screen_mouse_event() else { return }
+    let .Some(menu) = marrow.Ui.menu_info() else { return }
+    if !workbench(menu) { return }
+    let .Some(lease) = marrow.state_claim_client<Client>(new_client) else { return }
+    defer marrow.state_release(move lease)
+    route(mut lease.value, menu, ev)
+}
+
+pub fn on_screen_lifecycle() needs { marrow.Core, marrow.Ui } {
+    let .Some(ev) = marrow.Ui.screen_event() else { return }
+    if ev.kind == marrow.SCREEN_EVENT_CLOSE || ev.kind == marrow.SCREEN_EVENT_OPEN_PRE
+        || ev.kind == marrow.SCREEN_EVENT_RECIPE_BOOK_TOGGLE { marrow.state_drop_client<Client>() }
+}
+
+pub fn on_shutdown() needs { marrow.Core } { marrow.state_drop_client<Client>() }

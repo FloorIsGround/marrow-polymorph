@@ -1,0 +1,120 @@
+namespace polymorph
+
+// A display is a hint for a vanilla recipe-book request. It is never a
+// recipe definition, an item to create, or an instruction to edit a slot.
+@derive(Copy, Eq)
+priv struct Stack {
+    item: u64 = 0
+    count: u32 = 0
+}
+
+@derive(Copy, Eq)
+priv struct Choice {
+    display: u32 = 0
+    output: Stack = Stack {}
+}
+
+@derive(Eq)
+priv struct Grid {
+    items: [u64; 9] = [0u64; 9]
+    counts: [u32; 9] = [0u32; 9]
+}
+
+@derive(Copy, Eq)
+priv struct Bounds {
+    left: u64 = 0
+    top: u64 = 0
+    width: u64 = 0
+    height: u64 = 0
+    occupied: u64 = 0
+    layers: u32 = 0
+}
+
+priv fn id(name: str) -> u64 { std.hash.xxh64(name, 0u64) }
+
+// Equal layers and an inventory without spares rule out vanilla recipe
+// placement pulling another set of ingredients into the grid.
+priv fn bounds(grid: Grid) -> Option<Bounds> {
+    let left = 3u64
+    let top = 3u64
+    let right = 0u64
+    let bottom = 0u64
+    let occupied = 0u64
+    let layers = 0u32
+    for i in 0u64..9u64 {
+        let count = grid.counts[i]
+        if grid.items[i] == 0 {
+            if count != 0 { return .None }
+            continue
+        }
+        if count == 0 || count > 64 || (layers != 0 && layers != count) { return .None }
+        layers = count
+        occupied += 1
+        let x = i % 3
+        let y = i / 3
+        if x < left { left = x }
+        if x > right { right = x }
+        if y < top { top = y }
+        if y > bottom { bottom = y }
+    }
+    if occupied == 0 { return .None }
+    .Some(Bounds { left, top, width: right + 1 - left, height: bottom + 1 - top, occupied, layers })
+}
+
+priv fn cell_bit(slot: u64) -> u16 { 1u16 << slot.to_u16() }
+
+priv fn compatible_cells(grid: Grid, alternatives: [u64]) -> u16 {
+    let mask = 0u16
+    for i in 0u64..9u64 {
+        if grid.items[i] == 0 { continue }
+        for key in alternatives {
+            if grid.items[i] == key {
+                mask |= cell_bit(i)
+                break
+            }
+        }
+    }
+    mask
+}
+
+// Each nonempty row is a mask of the physical grid cells that can
+// satisfy ONE ingredient. A hole must be empty, even in a mirrored shape.
+priv fn shaped_match(grid: Grid, box: Bounds, rows: [u16; 9], mirror: bool) -> bool {
+    for y in 0u64..box.height {
+        for x in 0u64..box.width {
+            let mask = rows[y * box.width + x]
+            let dx = if mirror { box.width - 1 - x } else { x }
+            let slot = (box.top + y) * 3 + box.left + dx
+            if mask == 0 {
+                if grid.items[slot] != 0 { return false }
+            } else if (mask & cell_bit(slot)) == 0 { return false }
+        }
+    }
+    true
+}
+
+// Find an augmenting path instead of greedily claiming a tag's first
+// matching slot. A search reaches at most nine distinct physical slots.
+priv fn assign(rows: [u16; 9], ingredient: u64, mut owner: [u8; 9], mut seen: u16) -> bool {
+    for cell in 0u64..9u64 {
+        let bit = cell_bit(cell)
+        if (rows[ingredient] & bit) == 0 || (seen & bit) != 0 { continue }
+        seen |= bit
+        let old = owner[cell]
+        if old == 0 || assign(rows, old.to_u64() - 1, mut owner, mut seen) {
+            owner[cell] = (ingredient + 1).to_u8()
+            return true
+        }
+    }
+    false
+}
+
+priv fn shapeless_match(rows: [u16; 9], n: u64) -> bool {
+    if n == 0 || n > 9 { return false }
+    let owner = [0u8; 9]
+    for ingredient in 0u64..n {
+        let seen = 0u16
+        if !assign(rows, ingredient, mut owner, mut seen) { return false }
+    }
+    true
+}

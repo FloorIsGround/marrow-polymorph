@@ -1,0 +1,154 @@
+namespace polymorph
+
+test "A translated asymmetric shape works in either horizontal orientation" {
+    let g = Grid { items: [0,0,0,0,1,2,0,3,0], counts: [0,0,0,0,1,1,0,1,0] }
+    let .Some(b) = bounds(g) else { assert false; return }
+    assert b.left == 1 && b.top == 1 && b.width == 2 && b.height == 2 && b.occupied == 3
+    let rows = [cell_bit(4), cell_bit(5), cell_bit(7), 0, 0, 0, 0, 0, 0]
+    assert shaped_match(g, b, rows, false)
+    assert !shaped_match(g, b, rows, true)
+    rows = [cell_bit(5), cell_bit(4), 0, cell_bit(7), 0, 0, 0, 0, 0]
+    assert !shaped_match(g, b, rows, false)
+    assert shaped_match(g, b, rows, true)
+    g.items[8] = 8
+    assert !shaped_match(g, b, rows, true)
+}
+
+test "Alternatives need a bijection, including overlapping tags" {
+    let g = Grid { items: [1,2,0,0,0,0,0,0,0], counts: [1,1,0,0,0,0,0,0,0] }
+    let masks = [0u16; 9]
+    masks[0] = compatible_cells(g,[1u64,2])
+    masks[1] = compatible_cells(g,[1u64])
+    assert masks[0] == 3 && masks[1] == 1 && shapeless_match(masks,2)
+    masks[0] = 1
+    assert !shapeless_match(masks,2)
+    assert !shapeless_match(masks,0) && !shapeless_match(masks,10)
+    assert shapeless_match([511u16; 9],9)
+    assert !shapeless_match([255u16; 9],9)
+}
+
+test "Missing or unequal layers are never valid" {
+    let g = Grid {}
+    assert bounds(g) is .None
+    g.counts[2] = 1
+    assert bounds(g) is .None
+    g.items[2] = 2
+    g.items[7] = 7
+    assert bounds(g) is .None
+    g.counts[7] = 2
+    assert bounds(g) is .None
+    g.counts[7] = 65
+    g.counts[2] = 65
+    assert bounds(g) is .None
+    g.counts[7] = 64
+    g.counts[2] = 64
+    let .Some(b) = bounds(g) else { assert false; return }
+    assert b.layers == 64 && b.occupied == 2
+}
+
+// Independent, exhaustive assignment oracle for small recipe graphs.
+priv fn oracle(rows: [u16; 9], n: u64, done: u64, used: u16) -> bool {
+    if done == n { return true }
+    for i in 0u64..n {
+        let bit = cell_bit(i)
+        if (rows[done] & bit) != 0 && (used & bit) == 0 && oracle(rows, n, done + 1, used | bit) { return true }
+    }
+    false
+}
+
+test "Tag matching agrees with exhaustive search over 4096 deterministic cases" {
+    let seed = 7581u64
+    for run in 0u64..4096u64 {
+        let n = 1 + run % 5
+        let rows = [0u16; 9]
+        for i in 0u64..n {
+            seed = (seed * 48271u64) % 2147483647u64
+            rows[i] = seed.to_u16() & (cell_bit(n) - 1)
+        }
+        assert shapeless_match(rows, n) == oracle(rows, n, 0, 0)
+    }
+}
+
+test "The row matches measured GUI pixels including odd rounding and margins" {
+    let center = Point { x: 284, y: 95 }
+    let n = [2u64,3,6,10,26]
+    let x = [260i32,247,210,160,97]
+    for i in 0u64..n.len() {
+        let .Some(l) = layout(center,480,270,n[i]) else { assert false; return }
+        assert l.row.x == x[i] && l.row.y == 39
+        assert l.button.x == 276 && l.button.y == 65
+        assert l.visible == (if n[i] < 15 { n[i] } else { 15u64 })
+        assert inside(Point {x:291,y:80},l.button,16) && !inside(Point {x:292,y:80},l.button,16)
+        assert hit(l,Point {x:x[i]-1,y:39}) is .None
+        assert hit(l,Point {x:x[i],y:64}) is .None
+        for j in 0u64..l.visible {
+            let t = tile(l,j)
+            assert hit(l,t) == .Some(j)
+            assert hit(l,Point {x:t.x+24,y:63}) == .Some(j)
+        }
+        assert hit(l,tile(l,l.visible)) is .None
+    }
+    assert layout(center,480,270,1) is .None
+    assert layout(Point {x:20,y:95},480,270,2) is .None
+    assert layout(Point {x:280,y:51},480,270,2) is .None
+}
+
+test "Every nonempty grid footprint survives translation and reflection with its holes intact" {
+    for mask in 1u16..512u16 {
+        let grid = Grid {}
+        for i in 0u64..9u64 {
+            if (mask & cell_bit(i)) != 0 {
+                grid.items[i] = i + 1
+                grid.counts[i] = 1
+            }
+        }
+        let .Some(box) = bounds(grid) else { assert false; return }
+        let rows = [0u16; 9]
+        let reversed = [0u16; 9]
+        for y in 0u64..box.height {
+            for x in 0u64..box.width {
+                let slot = (y + box.top) * 3 + box.left + x
+                if grid.items[slot] == 0 { continue }
+                rows[y * box.width + x] = cell_bit(slot)
+                reversed[y * box.width + box.width - x - 1] = cell_bit(slot)
+            }
+        }
+        assert shaped_match(grid, box, rows, false)
+        assert shaped_match(grid, box, reversed, true)
+        if box.width > 1 { assert !shaped_match(grid, box, rows, true) }
+        for i in 0u64..(box.width * box.height) {
+            let broken = rows
+            broken[i] = if rows[i] == 0 { mask } else { 0u16 }
+            assert !shaped_match(grid, box, broken, false)
+        }
+    }
+}
+
+test "Result transfers require exact counts and identities across split stacks" {
+    let seed = 388800u64
+    for iteration in 0u64..2048u64 {
+        seed = (seed * 48271) % 2147483647
+        let amount = 2 + seed.to_u32() % 63
+        let split = 1 + iteration.to_u32() % (amount - 1)
+        let left = seed % 36
+        let right = (left + 1 + iteration % 35) % 36
+        let before = Table { result: Stack { item: 111, count: amount } }
+        let after = Table {}
+        before.equality[0] = 9
+        before.inventory[left] = Stack { item: 111, count: 64 - split }
+        before.equality[10 + left] = 9
+        after.inventory[left] = Stack { item: 111, count: 64 }
+        after.inventory[right] = Stack { item: 111, count: amount - split }
+        after.equality[10 + left] = 9
+        after.equality[10 + right] = 9
+        assert received(before, after)
+        after.equality[10 + right] = 10
+        assert !received(before, after)
+        after.equality[10 + right] = 9
+        after.inventory[left].count -= 1
+        assert !received(before, after)
+        after.inventory[left].count += 1
+        before.inventory[left].item = 222
+        assert !received(before, after)
+    }
+}

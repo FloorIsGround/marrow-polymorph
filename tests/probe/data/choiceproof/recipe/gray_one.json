@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:flint"
+  ],
+  "category": "misc",
+  "result": {
+    "id": "minecraft:gray_dye",
+    "count": 1
+  }
+}

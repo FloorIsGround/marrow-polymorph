@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:spider_eye"
+  ],
+  "category": "misc",
+  "result": {
+    "id": "minecraft:gray_dye",
+    "count": 1
+  }
+}

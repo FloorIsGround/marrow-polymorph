@@ -1,0 +1,27 @@
+Polymorph for Marrow 0.1.0
+Independent community adaptation by FloorIsGround and contributors.
+This project has no affiliation with Illusive Soulworks, Mojang or Microsoft.
+
+Polymorph by Illusive Soulworks (TheIllusiveC4)
+Copyright (C) 2020-2022 Illusive Soulworks
+LGPL-3.0-or-later
+Reference release 1.1.0+1.21.1 for NeoForge, file 6794589
+https://www.curseforge.com/minecraft/mc-mods/polymorph/files/6794589
+https://github.com/illusivesoulworks/polymorph/blob/d27009ce0d045f347a891d84cbda5f146a4ef4db/LICENSE
+https://github.com/illusivesoulworks/polymorph/blob/d27009ce0d045f347a891d84cbda5f146a4ef4db/README.md#license
+
+Changes made on 2026-12-30
+FloorIsGround and contributors wrote independent Blood code for the
+Minecraft 26.4.1 crafting table on Marrow, including recipe matching,
+input checks, rendering, selection and tests. The six GUI sprites in
+assets/polymorph/textures/gui/sprites/ are unmodified original artwork.
+The original notice is reproduced in LICENSE-UPSTREAM. Its reference to
+SpectreLib describes the original distribution. This project includes
+no SpectreLib, upstream program code, upstream logo or game textures.
+
+The code layer contains editable Blood source. Combine it with its
+companion asset layer in a clean directory and edit either as needed.
+With Marrow 0.3.26, its matching SDK and Blood 0.0.26 installed, run
+marrow fuse . --compile --release --no-export-content -o polymorph.clot
+inside that directory. Install the rebuilt client pack through Marrow.
+See COPYING, COPYING.LESSER.txt and LICENSE for the license and warranty terms.

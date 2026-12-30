@@ -1,0 +1,132 @@
+namespace polymorph
+
+@derive(Copy, Eq)
+priv struct Session {
+    world: u64 = 0
+    dimension: u64 = 0
+    screen: u64 = 0
+    container: i32 = 0
+    book: u64 = 0
+}
+
+@derive(Eq)
+priv struct Table {
+    session: Session = Session {}
+    revision: i32 = 0
+    center: Point = Point {}
+    viewport: Point = Point {}
+    result: Stack = Stack {}
+    grid: Grid = Grid {}
+    inventory: [Stack; 36] = [Stack {}; 36]
+    equality: [u64; 46] = [0u64; 46]
+    carried: Stack = Stack {}
+    carried_eq: u64 = 0
+    carried_max: u32 = 0
+    dragging: bool = false
+}
+
+priv fn workbench(m: marrow.MenuInfo) -> bool {
+    m.container_id > 0 && m.state_id >= 0 && m.menu_type_hash == id("minecraft:crafting")
+        && m.slot_count == 46 && m.player_slot_count == 36
+}
+
+priv fn clean_screen(s: marrow.MenuScreenInfo, cid: i32) -> bool {
+    let reject = marrow.MENU_SCREEN_FLAG_CREATIVE
+        | marrow.MENU_SCREEN_FLAG_MARROW_SCREEN | marrow.MENU_SCREEN_FLAG_DISABLE_TWEAKS
+        | marrow.MENU_SCREEN_FLAG_DISABLE_OVERLAYS | marrow.MENU_SCREEN_FLAG_NON_CONTAINER
+        | marrow.MENU_SCREEN_FLAG_INVENTORY_SCREEN | marrow.MENU_SCREEN_FLAG_MOUNT
+        | marrow.MENU_SCREEN_FLAG_TEXT_FOCUSED
+    s.screen_gen != 0 && s.container_id == cid && (s.flags & reject) == 0
+}
+
+priv fn read_stack(h: marrow.StackHandle, eq: u64) -> Option<Stack> {
+    if h.amount == 0 && eq == 0 { return .Some(Stack {}) }
+    if h.amount < 1 || h.amount > 64 || h.key.bits == 0 || eq == 0 { return .None }
+    .Some(Stack { item: h.key.bits, count: h.amount.to_u32() })
+}
+
+priv fn real_slot(i: u64, s: marrow.MenuSlotMeta) -> bool {
+    let denied = marrow.MENU_SLOT_FLAG_NON_INTERACTIVE | marrow.MENU_SLOT_FLAG_IGNORED
+        | marrow.MENU_SLOT_FLAG_CREATIVE_PICKER | marrow.MENU_SLOT_FLAG_DESTROY_ITEM
+    let usable = marrow.MENU_SLOT_FLAG_ACTIVE | marrow.MENU_SLOT_FLAG_MAY_PICKUP
+    if (s.flags & denied) != 0 || (s.flags & usable) != usable || s.w != 18 || s.h != 18 { return false }
+    // A custom screen may reorder or duplicate backing slots. Require the
+    // vanilla matrix indices and the complete player inventory exactly once.
+    let backing = if i == 0 { 0u64 } else if i < 37 { i - 1 } else { i - 37 }
+    if i >= 46 || s.container_slot.to_u64() != backing { return false }
+    if i == 0 {
+        // Vanilla also marks its interactive ResultSlot as FAKE.
+        return s.section == marrow.MENU_SLOT_SECTION_RESULT && (s.flags & marrow.MENU_SLOT_FLAG_RESULT) != 0
+            && (s.flags & marrow.MENU_SLOT_FLAG_PLAYER_INV) == 0
+    }
+    if (s.flags & (marrow.MENU_SLOT_FLAG_FAKE | marrow.MENU_SLOT_FLAG_RESULT)) != 0 { return false }
+    let player = (s.flags & marrow.MENU_SLOT_FLAG_PLAYER_INV) != 0
+    if i < 10 { return !player && s.section == marrow.MENU_SLOT_SECTION_INPUT }
+    if i < 37 { return player && s.section == marrow.MENU_SLOT_SECTION_INVENTORY }
+    player && s.section == marrow.MENU_SLOT_SECTION_HOTBAR
+}
+
+// Obtain one complete snapshot from the current menu. Plain input and result
+// stacks only. A handle's aux_val alone does not identify component patches.
+priv fn read_table(m: marrow.MenuInfo, taking: bool) -> Option<Table> needs { marrow.Ui, marrow.WorldRead } {
+    if !workbench(m) { return .None }
+    let .Some(screen) = marrow.Ui.menu_screen_info() else { return .None }
+    if !clean_screen(screen, m.container_id) { return .None }
+    let world = marrow.WorldRead.world_identity()
+    if !marrow.world_identity_is_connected(world) { return .None }
+    let .Some(player) = marrow.WorldRead.player_vitals(0) else { return .None }
+    if player.health <= 0.0f32 || (player.game_mode != marrow.GAME_MODE_SURVIVAL
+        && player.game_mode != marrow.GAME_MODE_ADVENTURE) { return .None }
+    let stacks = [marrow.stack_handle_empty(); 46]
+    if marrow.Ui.menu_slots(mut stacks) != 46 || (!taking && stacks[0].amount < 1) { return .None }
+    let slots = [marrow.menu_slot_meta_empty(); 46]
+    if marrow.Ui.menu_slot_meta(mut slots) != 46 { return .None }
+    let .Some(cursor) = read_stack(marrow.Ui.menu_carried(), screen.carried_eq_id) else { return .None }
+    let (w, h) = marrow.Ui.viewport()
+    // The narrow recipe-book overlay hides the entire crafting panel.
+    if (screen.flags & marrow.MENU_SCREEN_FLAG_RECIPE_BOOK_OPEN) != 0 && w < 379.0f32 { return .None }
+    let table = Table {
+        session: Session { world: world.world_epoch, dimension: world.dim_epoch, screen: screen.screen_gen,
+            container: m.container_id, book: marrow.Ui.recipes_revision() },
+        revision: m.state_id,
+        center: Point { x: slots[0].x.to_i32() + 9, y: slots[0].y.to_i32() + 9 },
+        viewport: Point { x: w.to_i32(), y: h.to_i32() },
+        carried: cursor, carried_eq: screen.carried_eq_id, carried_max: screen.carried_max_stack,
+        dragging: (screen.flags & marrow.MENU_SCREEN_FLAG_QUICK_CRAFTING) != 0
+    }
+    for i in 0u64..46u64 {
+        if !real_slot(i, slots[i]) { return .None }
+        let .Some(stack) = read_stack(stacks[i], slots[i].eq_id) else { return .None }
+        table.equality[i] = slots[i].eq_id
+        if i >= 10 {
+            table.inventory[i - 10] = stack
+            continue
+        }
+        if stack.count > 0 && (marrow.Ui.menu_item_meta(i.to_u32()) != 0
+            || stack.count > slots[i].stack_max_stack.to_u32() || stack.count > slots[i].max_stack.to_u32()) {
+            return .None
+        }
+        if i == 0 {
+            table.result = stack
+        } else {
+            table.grid.items[i - 1] = stack.item
+            table.grid.counts[i - 1] = stack.count
+        }
+    }
+    .Some(move table)
+}
+
+priv fn eligible(t: Table, box: Bounds, list: Matches) -> bool {
+    if t.session.world != list.world || t.session.book != list.revision || t.grid.items != list.pattern
+        || list.outputs.len() < 2 || output_index(list, t.result) is .None { return false }
+    // Vanilla quick-move can loop across different recipes with the same
+    // result item. Never offer that ambiguity with multiple input layers.
+    if list.same_item && box.layers > 1 { return false }
+    let space = 0u64
+    for slot in t.inventory {
+        if slot.count == 0 { space += 1 }
+        else if list.ingredients.contains(slot.item) { return false }
+    }
+    // Reserve even the worst-case space to return the grid to empty slots.
+    space >= box.occupied
+}

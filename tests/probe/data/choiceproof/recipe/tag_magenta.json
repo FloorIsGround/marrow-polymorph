@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "#minecraft:planks",
+    "minecraft:feather"
+  ],
+  "category": "misc",
+  "result": {
+    "id": "minecraft:magenta_dye",
+    "count": 1
+  }
+}

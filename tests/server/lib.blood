@@ -1,0 +1,7 @@
+namespace choiceproof
+
+// This fixture only contributes data pack recipes. The log marker lets
+// Fleet confirm that the disposable server actually loaded the fixture.
+pub fn on_init() needs { marrow.Core } {
+    marrow.Core.log(.Info, "CHOICE_DATA ready")
+}

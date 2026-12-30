@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": "minecraft:gravel",
+  "experience": 0.5,
+  "cookingtime": 60,
+  "result": {
+    "id": "minecraft:green_dye",
+    "count": 1
+  }
+}

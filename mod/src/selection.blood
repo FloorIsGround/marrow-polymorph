@@ -1,0 +1,181 @@
+namespace polymorph
+
+// A request only carries a menu ID and an unlocked recipe display ID. The
+// server decides whether to accept it. Never predict the result, take items,
+// send simulated clicks, or retry a denied request.
+@derive(Copy, Eq)
+priv enum Phase { Idle, Sent, Confirmed, Taking, Denied }
+
+priv struct Client {
+    list: Matches
+    last: Table = Table {}
+    controls: Layout = Layout {}
+    visible: bool = false
+    expanded: bool = false
+    start: u64 = 0
+    consumed: u32 = 0
+    phase: Phase = .Idle
+    choice: Choice = Choice {}
+    since: u64 = 0
+}
+
+priv fn new_client() -> Client { Client { list: empty_matches() } }
+
+priv fn close_row(mut c: Client) {
+    c.expanded = false
+    c.start = 0
+}
+
+priv fn reset(mut c: Client) {
+    close_row(mut c)
+    c.visible = false
+    c.phase = .Idle
+    c.choice = Choice {}
+}
+
+priv fn send(mut c: Client, t: Table, choice: Choice, now: u64) needs { marrow.MenuWrite } {
+    close_row(mut c)
+    c.visible = false
+    c.choice = choice
+    c.since = now
+    if marrow.MenuWrite.menu_place_recipe(t.session.container, choice.display, false) {
+        c.phase = .Sent
+    } else { c.phase = .Denied }
+}
+
+priv fn same_panel(a: Table, b: Table) -> bool {
+    a.session == b.session && a.center == b.center && a.viewport == b.viewport
+}
+
+priv fn unchanged_inputs(a: Table, b: Table) -> bool {
+    if a.grid != b.grid || a.inventory != b.inventory || a.carried != b.carried
+        || a.carried_eq != b.carried_eq { return false }
+    for i in 1u64..46u64 {
+        if a.equality[i] != b.equality[i] { return false }
+    }
+    true
+}
+
+priv fn changed_revision(a: Table, b: Table) -> bool {
+    a.revision != b.revision && a.revision >= 0 && b.revision >= 0
+}
+
+priv fn one_layer_used(a: Table, b: Table) -> bool {
+    if a.grid.items != b.grid.items { return false }
+    for i in 0u64..9u64 {
+        if a.grid.items[i] == 0 { continue }
+        if a.grid.counts[i] < 2 || b.grid.counts[i] != a.grid.counts[i] - 1
+            || a.equality[i + 1] != b.equality[i + 1] { return false }
+    }
+    true
+}
+
+// Count only gains of this exact component identity. Other occupied slots
+// cannot be consumed, moved, renamed or replaced while the request is open.
+priv fn gained(a: Table, b: Table, output: Stack, eq: u64) -> bool {
+    let added = 0u64
+    for i in 0u64..36u64 {
+        let before = a.inventory[i]
+        let after = b.inventory[i]
+        if before == after && a.equality[i + 10] == b.equality[i + 10] { continue }
+        if after.item != output.item || after.count <= before.count
+            || b.equality[i + 10] != eq
+            || (before.count > 0 && (before.item != after.item || a.equality[i + 10] != eq)) {
+            return false
+        }
+        added += (after.count - before.count).to_u64()
+    }
+    added == output.count.to_u64()
+}
+
+priv fn matching_cursor(t: Table) -> bool {
+    t.carried.count == 0 || (t.carried.item == t.result.item && t.carried_eq == t.equality[0])
+}
+
+priv fn received(a: Table, b: Table) -> bool {
+    if !matching_cursor(a) { return false }
+    if b.carried == a.carried && b.carried_eq == a.carried_eq {
+        return gained(a, b, a.result, a.equality[0])
+    }
+    if b.carried.item != a.result.item || b.carried_eq != a.equality[0]
+        || b.carried.count != a.carried.count + a.result.count || a.inventory != b.inventory { return false }
+    for i in 10u64..46u64 {
+        if a.equality[i] != b.equality[i] { return false }
+    }
+    true
+}
+
+priv fn deposited(a: Table, b: Table) -> bool {
+    if a.carried.count == 0 || b.carried.count != 0 || a.grid != b.grid { return false }
+    for i in 1u64..10u64 {
+        if a.equality[i] != b.equality[i] { return false }
+    }
+    gained(a, b, a.carried, a.carried_eq)
+}
+
+priv fn expired(start: u64, now: u64, budget: u64) -> bool { now < start || now - start > budget }
+
+// Return true while the pre-action snapshot must remain pinned.
+priv fn reconcile(mut c: Client, t: Table, now: u64) -> bool needs { marrow.MenuWrite } {
+    if !same_panel(c.last, t) { reset(mut c); return false }
+    if c.phase is .Denied {
+        if c.last.grid != t.grid || c.last.inventory != t.inventory { reset(mut c) }
+        return false
+    }
+    if c.phase is .Sent {
+        if (!unchanged_inputs(c.last, t) && !deposited(c.last, t)) || expired(c.since, now, 2_000_000_000) {
+            c.phase = .Denied
+        } else if !changed_revision(c.last, t) { return true }
+        else if t.result == c.choice.output { c.phase = .Confirmed }
+        else { c.phase = .Denied }
+        return false
+    }
+    if c.phase is .Taking {
+        if expired(c.since, now, 5_000_000_000) || c.last.grid.items != t.grid.items {
+            reset(mut c)
+            return false
+        }
+        if !changed_revision(c.last, t) { return true }
+        if !one_layer_used(c.last, t) { reset(mut c); return false }
+        // A held output is allowed only on this verified transition. It
+        // must have grown by the exact recipe yield and cannot be usable
+        // as an ingredient. Initial selections always need an empty cursor.
+        if t.dragging || !received(c.last, t)
+            || (t.carried.count != 0 && c.list.ingredients.contains(t.carried.item)) {
+            reset(mut c)
+            return false
+        }
+        if t.result == c.choice.output { c.phase = .Confirmed }
+        else {
+            let choice = c.choice
+            send(mut c, t, choice, now)
+        }
+        return false
+    }
+    if c.phase is .Confirmed && (c.choice.output != t.result || c.last.grid != t.grid || !matching_cursor(t)) {
+        reset(mut c)
+    }
+    false
+}
+
+priv fn observe(mut c: Client, move t: Table, now: u64) needs { marrow.MenuWrite, marrow.Data, marrow.Ui } {
+    let .Some(box) = bounds(t.grid) else { reset(mut c); return }
+    // Vanilla predicts the take by clearing slot 0 and decrementing the
+    // grid. This is not an acknowledgement. Keep only the exact predicted
+    // one-layer transition while waiting for the server to refill slot 0.
+    if t.result.count == 0 {
+        if !(c.phase is .Taking) || !same_panel(c.last, t) || !one_layer_used(c.last, t)
+            || !received(c.last, t) || expired(c.since, now, 5_000_000_000) { reset(mut c) }
+        return
+    }
+    update_matches(mut c.list, t.grid, box, t.session.world, t.session.book)
+    if !eligible(t, box, c.list) { reset(mut c); return }
+    let .Some(controls) = layout(t.center, t.viewport.x, t.viewport.y, c.list.outputs.len())
+        else { reset(mut c); return }
+    if c.last != t { close_row(mut c) }
+    if reconcile(mut c, t, now) { return }
+    c.last = move t
+    c.controls = controls
+    c.visible = !(c.phase is .Sent) && !(c.phase is .Denied) && c.last.carried.count == 0 && !c.last.dragging
+    if !c.visible { close_row(mut c) }
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "FC",
+    " C"
+  ],
+  "key": {
+    "F": "minecraft:feather",
+    "C": "minecraft:clay_ball"
+  },
+  "category": "misc",
+  "result": {
+    "id": "minecraft:red_sandstone",
+    "count": 1
+  }
+}

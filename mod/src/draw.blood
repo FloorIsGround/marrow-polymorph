@@ -1,0 +1,58 @@
+namespace polymorph
+
+priv fn paint(path: str, at: Point, side: f32) -> bool needs { marrow.Ui } {
+    let dest = marrow.rect(at.x.to_f32(), at.y.to_f32(), side, side)
+    marrow.Ui.sprite(id(path), marrow.rect(0.0f32, 0.0f32, side, side), dest, 0xffffffffu32)
+}
+
+priv fn frame_path(chosen: bool, hover: bool) -> str {
+    if chosen {
+        if hover { return "polymorph:textures/gui/sprites/current_output_highlighted.png" }
+        return "polymorph:textures/gui/sprites/current_output.png"
+    }
+    if hover { return "polymorph:textures/gui/sprites/output_button_highlighted.png" }
+    "polymorph:textures/gui/sprites/output_button.png"
+}
+
+priv fn draw(c: Client) -> bool needs { marrow.Ui, marrow.Input } {
+    let (mx, my) = marrow.Input.mouse_pos()
+    let p = Point { x: mx.to_i32(), y: my.to_i32() }
+    let b = c.controls.button
+    let path = if inside(p, b, 16) { "polymorph:textures/gui/sprites/selector_button_highlighted.png" }
+        else { "polymorph:textures/gui/sprites/selector_button.png" }
+    if !paint(path, b, 16.0f32) { return false }
+    if !c.expanded { return true }
+    for i in 0u64..c.controls.visible {
+        let origin = tile(c.controls, i)
+        let value = c.list.outputs[c.start + i].output
+        let hover = inside(p, origin, 25)
+        if !paint(frame_path(c.last.result == value, hover), origin, 25.0f32) { return false }
+        let handle = marrow.stack_handle_empty()
+        handle.key.bits = value.item
+        handle.amount = value.count.to_i64()
+        let icon = marrow.item_view_empty()
+        icon.key = marrow.stack_handle_icon_key(handle)
+        icon.count = value.count
+        let r = marrow.rect((origin.x + 4).to_f32(), (origin.y + 4).to_f32(), 16.0f32, 16.0f32)
+        marrow.Ui.item("polymorph.output", icon, r)
+        if hover { let _ = marrow.Ui.tooltip_show_item(value.item, 0, value.count, p.x, p.y) }
+    }
+    true
+}
+
+priv fn click_sound() needs { marrow.Ui } {
+    let origin = marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }
+    let _ = marrow.Ui.play_client_sound(id("minecraft:ui.button.click"), marrow.SOUND_SOURCE_MASTER,
+        0.25f32, 1.0f32, true, origin)
+}
+
+// The container render pass draws before vanilla tooltips. Marrow records
+// accessibility regions and HUD exclusions separately during the 2D pass.
+priv fn regions(c: Client) needs { marrow.Ui } {
+    let b = c.controls.button
+    marrow.Ui.r#region("polymorph.selector", marrow.rect(b.x.to_f32(), b.y.to_f32(), 16.0f32, 16.0f32), true)
+    if !c.expanded { return }
+    let row = c.controls.row
+    let area = marrow.rect(row.x.to_f32(), row.y.to_f32(), c.controls.visible.to_f32() * 25.0f32, 25.0f32)
+    marrow.Ui.r#region("polymorph.outputs", area, true)
+}

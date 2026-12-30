@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:oak_log"
+  ],
+  "category": "misc",
+  "result": {
+    "id": "minecraft:mangrove_planks",
+    "count": 4
+  }
+}

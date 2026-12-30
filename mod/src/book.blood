@@ -1,0 +1,139 @@
+namespace polymorph
+
+// Build a short-lived list from the open player's unlocked recipe displays.
+// Never scan on an idle game tick. An input, world or book change invalidates
+// the list, including the union of acceptable tag members used for spare checks.
+priv struct Matches {
+    world: u64 = 0
+    revision: u64 = 0
+    pattern: [u64; 9] = [0u64; 9]
+    outputs: Vec<Choice>
+    ingredients: Map<u64, bool>
+    same_item: bool = false
+}
+
+priv fn empty_matches() -> Matches {
+    Matches { outputs: Vec.new<Choice>(), ingredients: Map.new<u64, bool>() }
+}
+
+priv fn candidate(r: marrow.RecipeInfo, box: Bounds) -> bool {
+    if r.result_hash == 0 || r.result_count == 0 || r.result_count > 64
+        || r.station_hash != id("minecraft:crafting_table") { return false }
+    if r.kind == marrow.RECIPE_KIND_SHAPED {
+        return r.width.to_u64() == box.width && r.height.to_u64() == box.height
+            && r.ingredient_count.to_u64() == box.width * box.height
+    }
+    r.kind == marrow.RECIPE_KIND_SHAPELESS && r.ingredient_count.to_u64() == box.occupied
+}
+
+priv fn fits(r: marrow.RecipeInfo, grid: Grid, box: Bounds) -> bool needs { marrow.Ui } {
+    if !candidate(r, box) { return false }
+    let rows = [0u16; 9]
+    let options = [0u64; 256]
+    let cells = 0u64
+    for i in 0u64..r.ingredient_count.to_u64() {
+        let n = marrow.Ui.recipe_ingredient(r.id, i.to_u32(), mut options).to_u64()
+        if n > options.len() { return false }
+        if n == 0 { continue }
+        rows[i] = compatible_cells(grid, options[0..n])
+        if rows[i] == 0 { return false }
+        cells += 1
+    }
+    if cells != box.occupied { return false }
+    if r.kind == marrow.RECIPE_KIND_SHAPELESS { return shapeless_match(rows, cells) }
+    shaped_match(grid, box, rows, false) || shaped_match(grid, box, rows, true)
+}
+
+priv fn include_display(mut list: Matches, r: marrow.RecipeInfo) -> bool needs { marrow.Ui } {
+    let options = [0u64; 256]
+    for i in 0u32..r.ingredient_count {
+        let n = marrow.Ui.recipe_ingredient(r.id, i, mut options).to_u64()
+        if n > options.len() { return false }
+        for key in options[0..n] {
+            if key == 0 || list.ingredients.len() >= 8192 { return false }
+            list.ingredients.insert(key, true)
+        }
+    }
+    let output = Stack { item: r.result_hash, count: r.result_count }
+    for option in list.outputs {
+        if option.output == output { return true }
+        if option.output.item == output.item { list.same_item = true }
+    }
+    if list.outputs.len() >= 256 { return false }
+    list.outputs.push(Choice { display: r.id, output })
+    true
+}
+
+priv fn read_book(mut list: Matches, grid: Grid, box: Bounds) -> bool needs { marrow.Ui } {
+    let page = [marrow.recipe_info_empty(); 128]
+    let offset = 0u32
+    let matched = 0u32
+    while offset < marrow.RECIPE_MAX_COUNT {
+        let n = marrow.Ui.recipes(offset, mut page)
+        if n == 0 { return true }
+        if n > 128 || n > marrow.RECIPE_MAX_COUNT - offset { return false }
+        for i in 0u64..n.to_u64() {
+            let r = page[i]
+            if !fits(r, grid, box) { continue }
+            matched += 1
+            if matched > 512 || !include_display(mut list, r) { return false }
+        }
+        offset += n
+    }
+    true
+}
+
+// The upstream GUI is ordered by item identifier. Only resolve names for a
+// genuine conflict and only retain names for the duration of the sort.
+priv fn order_outputs(mut outputs: Vec<Choice>) -> bool needs { marrow.Data } {
+    if outputs.len() < 2 { return true }
+    let names = Map.new<u64, str>()
+    for option in outputs { names.insert(option.output.item, "") }
+    let registry = id("minecraft:item")
+    let empty: [u8; 0] = []
+    let length = marrow.Data.registry_ids(registry, mut empty)
+    if length < 1 || length > 4_194_304 { return false }
+    let raw = Vec.filled<u8>(length.to_u64(), 0u8)
+    if marrow.Data.registry_ids(registry, mut raw.view_of_mut()) != length { return false }
+    let text = std.text.from_utf8_slice(raw) ?? ""
+    for name in text.lines() {
+        let key = id(name)
+        if names.contains(key) { names.insert(key, name.clone()) }
+    }
+    for i in 0u64..outputs.len() {
+        let v = outputs[i]
+        let .Some(name) = names.lookup(v.output.item) else { return false }
+        if name.is_empty() { return false }
+        let pos = i
+        while pos > 0 {
+            let prior = outputs[pos - 1]
+            let .Some(prev) = names.lookup(prior.output.item) else { return false }
+            if !(std.bytes.cmp(name, prev) is .Less)
+                && (name != prev || v.output.count >= prior.output.count) { break }
+            outputs[pos] = prior
+            pos -= 1
+        }
+        outputs[pos] = v
+    }
+    true
+}
+
+priv fn update_matches(mut list: Matches, grid: Grid, box: Bounds, world: u64, rev: u64)
+        needs { marrow.Ui, marrow.Data } {
+    if list.world == world && list.revision == rev && list.pattern == grid.items { return }
+    list = empty_matches()
+    if !read_book(mut list, grid, box) || !order_outputs(mut list.outputs)
+        || rev != marrow.Ui.recipes_revision() {
+        list = empty_matches()
+    }
+    list.world = world
+    list.revision = rev
+    list.pattern = grid.items
+}
+
+priv fn output_index(list: Matches, result: Stack) -> Option<u64> {
+    for i in 0u64..list.outputs.len() {
+        if list.outputs[i].output == result { return .Some(i) }
+    }
+    .None
+}

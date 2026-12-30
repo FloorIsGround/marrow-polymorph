@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "DC"
+  ],
+  "key": {
+    "D": "minecraft:dirt",
+    "C": "minecraft:clay_ball"
+  },
+  "category": "misc",
+  "result": {
+    "id": "minecraft:white_dye",
+    "count": 1
+  }
+}

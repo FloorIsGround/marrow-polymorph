@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": "minecraft:gravel",
+  "experience": 0.5,
+  "cookingtime": 40,
+  "result": {
+    "id": "minecraft:lime_dye",
+    "count": 1
+  }
+}

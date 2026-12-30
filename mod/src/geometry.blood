@@ -1,0 +1,45 @@
+namespace polymorph
+
+@derive(Copy, Eq)
+priv struct Point {
+    x: i32 = 0
+    y: i32 = 0
+}
+
+@derive(Copy, Eq)
+priv struct Layout {
+    button: Point = Point {}
+    row: Point = Point {}
+    visible: u64 = 0
+}
+
+// All positions are logical GUI pixels. The input is the actual center
+// of slot 0, so opening the recipe book moves both controls with it.
+priv fn layout(center: Point, width: i32, height: i32, count: u64) -> Option<Layout> {
+    if count < 2 || width < 50 || height < 48 || width > 65536 || height > 65536
+        || center.x < 8 || center.x > width - 8 || center.y < 56 || center.y > height - 8 {
+        return .None
+    }
+    let button = Point { x: center.x - 8, y: center.y - 30 }
+    let anchor = center.x + 1
+    let half = if anchor < width - anchor { anchor } else { width - anchor }
+    let fit = (half * 2 / 25).to_u64()
+    if fit < 2 { return .None }
+    let visible = if count < fit { count } else { fit }
+    let row = Point { x: anchor - (visible.to_i32() * 25 + 1) / 2, y: center.y - 56 }
+    .Some(Layout { button, row, visible })
+}
+
+priv fn inside(p: Point, at: Point, side: i32) -> bool {
+    p.x >= at.x && p.y >= at.y && p.x < at.x + side && p.y < at.y + side
+}
+
+priv fn tile(l: Layout, i: u64) -> Point {
+    Point { x: l.row.x + i.to_i32() * 25, y: l.row.y }
+}
+
+priv fn hit(l: Layout, p: Point) -> Option<u64> {
+    if p.x < l.row.x || p.y < l.row.y || p.y >= l.row.y + 25 { return .None }
+    let col = (p.x - l.row.x).to_u64() / 25
+    if col < l.visible { .Some(col) } else { .None }
+}

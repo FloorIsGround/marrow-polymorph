@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:brick"
+  ],
+  "result": {
+    "id": "minecraft:apple",
+    "count": 1,
+    "components": {
+      "minecraft:custom_name": "Field sample",
+      "minecraft:custom_data": {
+        "keep": 73
+      }
+    }
+  }
+}
