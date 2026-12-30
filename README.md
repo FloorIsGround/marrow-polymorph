@@ -10,7 +10,7 @@ by Illusive Soulworks.
 ![The crafting table shows six plank choices for the same oak log in a test data pack.](docs/media/timber.png)
 
 <!-- release-gallery -->
-[Download 0.1.0](https://github.com/FloorIsGround/marrow-polymorph/releases/tag/v0.1.0) · Client only · [Release checks](release/README.md)
+[Download 0.1.1](https://github.com/FloorIsGround/marrow-polymorph/releases/tag/v0.1.1) · Client only · [Release checks](release/README.md)
 
 <!-- /release-gallery -->
 

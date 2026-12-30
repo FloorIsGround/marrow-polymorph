@@ -3,7 +3,7 @@
   "module": "mod",
   "name": "Polymorph",
   "id": "polymorph",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "side": "client",
   "install": "Client only",
   "sdk": "^0.3.26",
@@ -13,12 +13,12 @@
     "Hud",
     "MenuWrite"
   ],
-  "license": "LGPL-3.0-or-later",
+  "license": "MIT AND LGPL-3.0-or-later",
   "definitions": {},
   "upstream": "https://www.curseforge.com/minecraft/mc-mods/polymorph/files/6794589",
   "proof": "https://github.com/illusivesoulworks/polymorph/blob/d27009ce0d045f347a891d84cbda5f146a4ef4db/LICENSE",
-  "upstream_license": "LGPL-3.0-or-later",
-  "source_commit": "d1846e63d9625ba6015c1dfab8342fb35562a156",
+  "upstream_license": "MIT AND LGPL-3.0-or-later",
+  "source_commit": "9ec1ecae53ae2566e28bd01a502b5c797a413566",
   "shots": [
     {
       "id": "timber",
@@ -48,7 +48,7 @@
   "summary": "Choose between unlocked recipes that use the same items at a crafting table. The green frame marks the actual result.",
   "use": "Put equal stacks in the grid and leave spare ingredients in a chest. Click the button above the result, choose an item, then wait for the result to change before taking it. Scroll over a long row for more choices.",
   "limit": "Version 0.1.0 supports ordinary shaped and shapeless recipes at survival and adventure crafting tables. Inventory crafting, furnaces, smithing and custom machines keep their normal controls. Customized ingredients, spare stacks and low inventory space can hide the selector. Dynamic results and component previews are unsupported. A recipe with an empty ingredient tag can appear and be declined by the server. Shift-clicking an alternate can yield just one craft.",
-  "credit": "Illusive Soulworks created the six unchanged GUI sprites. The editable code layer includes the original attribution, change notice and complete GNU GPLv3 and LGPLv3 terms. The example recipes in these captures are test data only.",
+  "credit": "Original clean-room Blood implementation is MIT licensed (LICENSE-MIT). Illusive Soulworks created the six unchanged GUI sprites under LGPL-3.0-or-later (combined SPDX: MIT AND LGPL-3.0-or-later). Includes LICENSE, LICENSE-MIT, LICENSE-UPSTREAM, COPYING, COPYING.LESSER.txt and NOTICE. Example recipes in captures are test data only.",
   "check": "In a multiplayer test with a separate recipe pack, five dirt produced three red dye and four blue dye. Two milk buckets returned two empty buckets. The selector also passed the mirrored recipe and ingredient tag checks.",
   "sandbox_flags": [
     "--allow-input-write"
