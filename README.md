@@ -19,11 +19,16 @@ by Illusive Soulworks.
 3. Click the item you want. Wait for the result slot to change, then take
    the item as usual. Clicking outside the row dismisses it.
 
-The server handles the recipe, including any ingredients left behind.
-For example, a milk bucket can return an empty bucket. Selecting a recipe
-does not craft anything. The mod can restore a choice after a confirmed
-single craft. Shift-clicking an alternate recipe may give just one yield
-per click. Check the result before the next click.
+Polymorph uses Marrow's `MenuWrite` permission to send a normal recipe-book
+placement request for the selected recipe. The server validates the request
+and decides what appears in the result slot. Selecting a recipe does not
+craft anything. When you take the result, the server consumes the ingredients
+and handles leftovers, such as the empty bucket from a milk bucket.
+
+The server does not keep a persistent binding to your choice. After a
+confirmed single craft, Polymorph can request the same recipe again.
+**Shift-clicking an alternate recipe may craft just once per click.**
+Wait for the result you want to reappear before clicking again.
 
 ## When the button stays hidden
 
