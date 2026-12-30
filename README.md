@@ -9,6 +9,11 @@ by Illusive Soulworks.
 
 ![The crafting table shows six plank choices for the same oak log in a test data pack.](docs/media/timber.png)
 
+<!-- release-gallery -->
+[Download 0.1.0](https://github.com/FloorIsGround/marrow-polymorph/releases/tag/v0.1.0) · Client only · [Release checks](release/README.md)
+
+<!-- /release-gallery -->
+
 ## Using the selector
 
 1. Open a **crafting table** in survival or adventure mode. Place the same
@@ -54,6 +59,8 @@ test data pack. The playable mod adds no recipes, blocks or items.
 ![Hovering over red dye shows its name while the current blue dye tile stays green.](docs/media/hover.png)
 
 ![Sixteen concrete powder colors share a sand input in the example data pack.](docs/media/overflow.png)
+
+![The selector follows the result slot when you open the recipe book.](docs/media/book.png)
 
 ## Installing and building
 

@@ -1,0 +1,56 @@
+{
+  "repository": "FloorIsGround/marrow-polymorph",
+  "module": "mod",
+  "name": "Polymorph",
+  "id": "polymorph",
+  "version": "0.1.0",
+  "side": "client",
+  "install": "Client only",
+  "sdk": "^0.3.26",
+  "caps": [
+    "WorldRead",
+    "Input",
+    "Hud",
+    "MenuWrite"
+  ],
+  "license": "LGPL-3.0-or-later",
+  "definitions": {},
+  "upstream": "https://www.curseforge.com/minecraft/mc-mods/polymorph/files/6794589",
+  "proof": "https://github.com/illusivesoulworks/polymorph/blob/d27009ce0d045f347a891d84cbda5f146a4ef4db/LICENSE",
+  "upstream_license": "LGPL-3.0-or-later",
+  "source_commit": "d1846e63d9625ba6015c1dfab8342fb35562a156",
+  "shots": [
+    {
+      "id": "timber",
+      "title": "An example data pack gives the same oak log six plank recipes at the crafting table."
+    },
+    {
+      "id": "warped",
+      "title": "Selecting warped planks changes the result. All eight logs are still on the table.",
+      "before": "timber"
+    },
+    {
+      "id": "hover",
+      "title": "Two example dye recipes use dirt. Hovering over red dye shows its tooltip. The green frame marks the current blue dye recipe."
+    },
+    {
+      "id": "overflow",
+      "title": "Scroll along the row to see all 16 concrete powder colors available for sand in this test pack."
+    },
+    {
+      "id": "book",
+      "title": "The selector follows the result slot when you open the recipe book."
+    }
+  ],
+  "client_checks": 1161,
+  "reference": "Polymorph 1.1.0+1.21.1 for NeoForge",
+  "authors": "Illusive Soulworks (TheIllusiveC4)",
+  "summary": "Choose between unlocked recipes that use the same items at a crafting table. The green frame marks the actual result.",
+  "use": "Put equal stacks in the grid and leave spare ingredients in a chest. Click the button above the result, choose an item, then wait for the result to change before taking it. Scroll over a long row for more choices.",
+  "limit": "Version 0.1.0 supports ordinary shaped and shapeless recipes at survival and adventure crafting tables. Inventory crafting, furnaces, smithing and custom machines keep their normal controls. Customized ingredients, spare stacks and low inventory space can hide the selector. Dynamic results and component previews are unsupported. A recipe with an empty ingredient tag can appear and be declined by the server. Shift-clicking an alternate can yield just one craft.",
+  "credit": "Illusive Soulworks created the six unchanged GUI sprites. The editable code layer includes the original attribution, change notice and complete GNU GPLv3 and LGPLv3 terms. The example recipes in these captures are test data only.",
+  "check": "In a multiplayer test with a separate recipe pack, five dirt produced three red dye and four blue dye. Two milk buckets returned two empty buckets. The selector also passed the mirrored recipe and ingredient tag checks.",
+  "sandbox_flags": [
+    "--allow-input-write"
+  ]
+}

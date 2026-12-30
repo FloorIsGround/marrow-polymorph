@@ -1,0 +1,27 @@
+{
+  "layers": [
+    {
+      "kind": "code",
+      "file": "polymorph-0.1.0.marrow",
+      "blake3": "ea5c2317da9587ce80273766533f68bfa99469b364fb3c9e3b13f1ed561e9cb9",
+      "size": 29267,
+      "entries": 14,
+      "sha256": "9597002cc339bec0455874c49691ff376b153984f01465a6a4d0e02f1964e234"
+    },
+    {
+      "kind": "assets",
+      "file": "polymorph-assets-0cb763e1.zip",
+      "blake3": "0cb763e1404b05ca4a49443df631b710194de346fb1746a76eeb0e0c83e5095d",
+      "size": 2354,
+      "entries": 6,
+      "sha256": "badd85b3f3847d3c077e979c8f7b1f9a7608844a0d5fa89947ba122ac67e9c28"
+    }
+  ],
+  "gameplay_sha256": {
+    "timber": "ddca9b528b5c04b66eb3b405493370d84e75920efe8f980bcfd7056fa08ddbe6",
+    "warped": "5f01d6a1ca9754e819fac30f820c3024389600449dedea708e04b3a24164da63",
+    "hover": "ab01dae4edb6a73569ec4eebf815798a1ccdd55f04a7bd56418471729a38adca",
+    "overflow": "a9dcf06391e6e0d813f2ff4278d01ac554897b7118c67cea05870a6a93bdb2e6",
+    "book": "285b75f1409883263c8af3327af996b1f359faca40173bf56a9a7daa9e55008c"
+  }
+}
