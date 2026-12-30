@@ -43,6 +43,8 @@ At 960×540, GUI scale 2, the following values were measured in GUI pixels.
 | Ten choices | 160 | 39 | 250×25 |
 
 Each tile contains a 16×16 item inset four pixels from its top-left corner.
+The six button and tile states matched 5,624 visible opaque pixels from the
+original sprites at 2×, excluding the item, stack count and tooltip area.
 The strip can extend past the menu panel. The reference exposed fifteen
 tiles for 26 distinct outputs at this position and viewport. The visible
 tiles stayed identical after scrolling over the middle tile, last tile

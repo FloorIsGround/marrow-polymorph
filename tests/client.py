@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 
-def scenario(scale=2, gallery=False, software=False, book=False, narrow=False, guards=False):
+def scenario(scale=2, gallery=False, software=False, book=False, narrow=False, guards=False, modes=False):
     steps = []
     # Fleet uses a new game directory for each case. Override resolution
     # for 4× so it doesn't get clamped to 3× by the default 720p window.
@@ -17,7 +17,7 @@ def scenario(scale=2, gallery=False, software=False, book=False, narrow=False, g
     top = ((height + scale - 1) // scale - 166) // 2
     dx, dy = left - 152, top - 52
     result = {
-        "id": f"polymorph_{'gallery' if gallery else 'table'}_x{scale}",
+        "id": "polymorph_modes" if modes else f"polymorph_{'gallery' if gallery else 'table'}_x{scale}",
         "version": 1, "mc_versions": ["26.4.1"], "timeout_ms": 240000,
         "viewport": [width, height],
         "strict_input": True, "strict_logs": True,
@@ -89,24 +89,27 @@ def scenario(scale=2, gallery=False, software=False, book=False, narrow=False, g
         add("wait", ticks=6)
         add("tree_absent", owner_mod="polymorph")
 
+    def open_dirt():
+        cmd("item replace entity @p hotbar.0 with dirt 4")
+        if gallery:
+            for position, item in [(2, "iron_pickaxe"), (3, "iron_axe"), (5, "bread 6"), (6, "torch 24")]:
+                cmd(f"item replace entity @p hotbar.{position} with {item}")
+        act("select_hotbar", slot=8)
+        add("wait", ticks=25)
+        table()
+        slot(0, "blue_dye", 2)
+        slot(1, "dirt", 4)
+        move()
+
     cmd("difficulty peaceful")
     cmd("fill -10 63 -10 10 63 10 spruce_planks")
     cmd("tp @p 0.5 64 0.5 0 20")
     cmd("setblock 0 64 3 crafting_table")
     if gallery:
         workshop(cmd)
-    cmd("gamemode survival @p")
+    cmd("gamemode adventure @p" if modes else "gamemode survival @p")
     cmd("recipe give @p *")
-    cmd("item replace entity @p hotbar.0 with dirt 4")
-    if gallery:
-        for position, item in [(2, "iron_pickaxe"), (3, "iron_axe"), (5, "bread 6"), (6, "torch 24")]:
-            cmd(f"item replace entity @p hotbar.{position} with {item}")
-    act("select_hotbar", slot=8)
-    add("wait", ticks=25)
-    table()
-    slot(0, "blue_dye", 2)
-    slot(1, "dirt", 4)
-    move()
+    open_dirt()
     add("tree_has", id="mod:polymorph/polymorph.selector", nonzero_bounds=True)
     # Let the vanilla unlock notification clear before measuring the UI.
     add("wait", ticks=260, timeout_ms=30000)
@@ -300,6 +303,16 @@ def scenario(scale=2, gallery=False, software=False, book=False, narrow=False, g
         slot(0, "gravel", 2)
         add("tree_absent", owner_mod="polymorph")
         close()
+    if modes:
+        cmd("clear @p")
+        if guards:
+            cmd("setblock 0 64 3 crafting_table")
+        cmd("gamemode creative @p")
+        add("wait", ticks=12)
+        open_dirt()
+        add("wait", ticks=15)
+        add("tree_absent", owner_mod="polymorph")
+        shot("creative")
     return result
 
 
@@ -331,7 +344,8 @@ if __name__ == "__main__":
     parser.add_argument("--book", action="store_true", help="Exercise the built-in recipe book")
     parser.add_argument("--gallery", action="store_true")
     parser.add_argument("--guards", action="store_true", help="Verify the selector is absent on unsafe inputs")
+    parser.add_argument("--modes", action="store_true", help="Check adventure selection and creative exclusion")
     parser.add_argument("--software", action="store_true", help="Allow the known Vulkan-to-OpenGL fallback")
     a = parser.parse_args()
-    data = scenario(a.scale, a.gallery, a.software, a.book, a.narrow, a.guards)
+    data = scenario(a.scale, a.gallery, a.software, a.book, a.narrow, a.guards, a.modes)
     a.path.write_text(json.dumps(data, indent=2) + "\n")

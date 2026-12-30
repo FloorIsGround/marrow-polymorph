@@ -69,6 +69,9 @@ def check_mp(case, outcome, scenarios):
         for before, after in [("before", "red"), ("overlap_before", "overlap_after"), ("two_before", "two_after")]:
             if before in states:
                 check_selection(states[before], states[after])
+        if "yellow_8" in states:
+            for n in range(8, 0, -1):
+                check_selection(states[f"yellow_{n}"], states[f"white_{n}"])
         for labels in [("named", "custom", "enchanted", "damaged"), ("smith_plain", "smith_patched"),
                        ("late_spare",)]:
             if labels[0] + "_before" not in states:

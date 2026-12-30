@@ -122,6 +122,8 @@ polymorph_replay standalone selected --mod "$out/server-only" \
   --client-mod "$out/unpacked" --server-expect-log "CHOICE_DATA ready"
 polymorph_replay transactions transactions --mod "$out/server-only" \
   --client-mod "$out/unpacked" --server-expect-log "CHOICE_DATA ready"
+polymorph_replay pressure pressure --mod "$out/server-only" \
+  --client-mod "$out/unpacked" --server-expect-log "CHOICE_DATA ready"
 polymorph_replay vanilla vanilla --vanilla-server --client-mod none
 polymorph_replay vanilla vanilla-selector --vanilla-server --client-mod "$out/unpacked"
 ```
@@ -142,6 +144,12 @@ the player takes the item. A second conflict uses milk and water buckets
 and must return two buckets. Finally the server gives the player spare dirt
 while the strip is open and again after selection. The first grant must
 prevent placement. The second must prevent automatic re-selection.
+
+`pressure` uses nine layers of a reflected pattern. Eight times in a row,
+take a yellow result, verify that the server restored it and switch back
+to white. The audit checks all 45 non-result slots and the cursor on each
+switch. After the last craft the player must have sixteen yellow dye,
+one white dye and no ingredients left.
 
 ### Dedicated-server diagnostics and isolation
 
@@ -231,6 +239,11 @@ Fleet and `--software` when generating the client scenario. That setting
 allows the Vulkan initialization warning when Minecraft falls back to
 OpenGL. Authentication warnings from the offline test client are listed
 explicitly. The scenarios require strict input and log checks.
+
+Use `--modes --book --scale 3` for the adventure and creative control.
+The client takes the selected result in adventure mode, then opens the
+same table with the same inputs in creative mode. The ordinary result
+must appear without the selector.
 
 For viewer checks, copy one compatible viewer with its matching assets
 into a fresh copy of `$out/test-pack`, then run `viewer` and the client

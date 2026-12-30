@@ -233,9 +233,13 @@ def basic(s, viewer=False):
     s.slot(5, "clay_ball", 2)
     s.slot(6, "dirt", 2)
     s.quick()
-    s.slot(0, "yellow_dye", 2)
+    # Slot zero also contained yellow before quick-move. Confirm the
+    # transfer first, then wait for the returned result and drawn button.
     s.slot(5, "clay_ball", 1)
     s.slot(6, "dirt", 1)
+    s.slot(45, "yellow_dye", 2)
+    s.slot(0, "yellow_dye", 2)
+    s.add("wait", frames=3)
     s.choose(0)
     s.slot(0, "white_dye", 1)
     s.quick()
@@ -660,6 +664,44 @@ def capacity(s):
         s.server_check(f"if score #yield pm_count matches {total}", "EXACT_" + dye.upper())
 
 
+def pressure(s):
+    """Alternate a reflected shaped result and a shapeless one for eight yields."""
+    s.setup()
+    s.give(0, "clay_ball", 9)
+    s.give(1, "dirt", 9)
+    s.open()
+    s.place(5)
+    s.place(6, 38)
+    s.slot(0, "white_dye", 1)
+    for n in range(8, 0, -1):
+        s.choose(1)
+        s.slot(0, "yellow_dye", 2)
+        s.slot(5, "clay_ball", n + 1)
+        s.slot(6, "dirt", n + 1)
+        s.quick()
+        s.slot(5, "clay_ball", n)
+        s.slot(6, "dirt", n)
+        s.slot(45, "yellow_dye", 2 * (9 - n))
+        s.slot(0, "yellow_dye", 2)
+        s.add("wait", frames=2)
+        s.state("yellow_" + str(n))
+        s.choose(0)
+        s.slot(0, "white_dye", 1)
+        s.state("white_" + str(n))
+        s.slot(5, "clay_ball", n)
+        s.slot(6, "dirt", n)
+        s.cursor()
+    s.quick()
+    s.empty(0)
+    s.empty(5)
+    s.empty(6)
+    s.close()
+    s.inventory(8, "yellow_dye", 16, "ALL_8_PAIRED_YIELDS")
+    s.inventory(7, "white_dye", 1, "ONE_WHITE")
+    s.absent("dirt", "NO_DIRT")
+    s.absent("clay_ball", "NO_CLAY")
+
+
 def transactions(s):
     """Conflicts with overlapping ingredients, two containers and late spares."""
     s.setup()
@@ -952,6 +994,7 @@ def main():
         ("standalone", basic), ("refusal", refusal), ("capacity", capacity),
         ("components", components), ("other", other_menus), ("shapes", shapes),
         ("suite", suite), ("smithing", smithing), ("transactions", transactions),
+        ("pressure", pressure),
         ("control", control), ("vanilla", lambda s: control(s, vanilla=True)),
         ("viewer", lambda s: basic(s, viewer=True)),
     ]:
