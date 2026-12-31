@@ -75,8 +75,7 @@ priv fn read_table(m: marrow.MenuInfo, taking: bool) -> Option<Table> needs { ma
     let world = marrow.WorldRead.world_identity()
     if !marrow.world_identity_is_connected(world) { return .None }
     let .Some(player) = marrow.WorldRead.player_vitals(0) else { return .None }
-    if player.health <= 0.0f32 || (player.game_mode != marrow.GAME_MODE_SURVIVAL
-        && player.game_mode != marrow.GAME_MODE_ADVENTURE) { return .None }
+    if player.health <= 0.0f32 || player.game_mode == marrow.GAME_MODE_SPECTATOR { return .None }
     let stacks = [marrow.stack_handle_empty(); 46]
     if marrow.Ui.menu_slots(mut stacks) != 46 || (!taking && stacks[0].amount < 1) { return .None }
     let slots = [marrow.menu_slot_meta_empty(); 46]
@@ -122,11 +121,5 @@ priv fn eligible(t: Table, box: Bounds, list: Matches) -> bool {
     // Vanilla quick-move can loop across different recipes with the same
     // result item. Never offer that ambiguity with multiple input layers.
     if list.same_item && box.layers > 1 { return false }
-    let space = 0u64
-    for slot in t.inventory {
-        if slot.count == 0 { space += 1 }
-        else if list.ingredients.contains(slot.item) { return false }
-    }
-    // Reserve even the worst-case space to return the grid to empty slots.
-    space >= box.occupied
+    true
 }

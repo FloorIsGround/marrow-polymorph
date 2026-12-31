@@ -27,7 +27,7 @@ test "Alternatives need a bijection, including overlapping tags" {
     assert !shapeless_match([255u16; 9],9)
 }
 
-test "Missing or unequal layers are never valid" {
+test "Missing or out-of-range layers fail and unequal layers use minimum count" {
     let g = Grid {}
     assert bounds(g) is .None
     g.counts[2] = 1
@@ -36,7 +36,11 @@ test "Missing or unequal layers are never valid" {
     g.items[7] = 7
     assert bounds(g) is .None
     g.counts[7] = 2
-    assert bounds(g) is .None
+    let .Some(uneven) = bounds(g) else { assert false; return }
+    assert uneven.layers == 1 && uneven.occupied == 2
+    g.counts[2] = 5
+    let .Some(uneven2) = bounds(g) else { assert false; return }
+    assert uneven2.layers == 2 && uneven2.occupied == 2
     g.counts[7] = 65
     g.counts[2] = 65
     assert bounds(g) is .None

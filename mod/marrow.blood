@@ -1,7 +1,7 @@
 Mod {
     id: "polymorph"
     name: "Polymorph (Unofficial)"
-    version: "0.1.1"
+    version: "0.1.2"
     description: "Choose between unlocked recipes that match the same crafting table ingredients. An unofficial port of Polymorph by Illusive Soulworks."
     authors: ["FloorIsGround"]
     contributors: [

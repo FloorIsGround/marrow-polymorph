@@ -171,22 +171,41 @@ test "Only confirmed placement is retained, never a predicted or uncollected res
     assert actions(s) == 3 && !press(s, 284, 73)
 }
 
-test "Spare items, tag substitutions, component patches and carried items fail closed" {
+test "Component patches and carried items fail closed while spares, uneven stacks and creative work" {
     let s = marrow.sim_new()
     defer {
         provide { marrow.SimHost(s) } { on_shutdown() }
         marrow.sim_close(move s)
     }
     setup(s)
-    for item in ["minecraft:dirt", "minecraft:gravel"] {
-        fixture(s, 1, false, 3, 0, 0, id(item))
-        frame(s)
-        assert !press(s, 284, 73)
-    }
-    fixture(s, 2, false, 3, 0, 1, 0)
+    // Spare matching ingredients in inventory must NOT hide the selector, and
+    // vanilla ServerPlaceRecipe moving +1 spare into the grid must confirm cleanly.
+    fixture(s, 1, false, 3, 0, 0, id("minecraft:dirt"))
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        st.menu_slots[45].amount = 5
+        st.menu_slot_meta[45].eq_id = 1
+    })
+    frame(s)
+    assert press(s, 284, 73)
+    frame(s)
+    assert press(s, 297, 51)
+    assert actions(s) == 1
+    // ServerPlaceRecipe moved 1 dirt from inventory (5 -> 4) into grid (3 -> 4) and switched output to red_dye.
+    fixture(s, 2, true, 4, 0, 0, id("minecraft:dirt"))
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        st.menu_slots[45].amount = 4
+        st.menu_slot_meta[45].eq_id = 1
+    })
+    frame(s)
+    assert !press(s, 284, 95)
+
+    // Carried item on cursor still hides the selector.
+    fixture(s, 3, false, 3, 0, 1, 0)
     frame(s)
     assert !press(s, 284, 73)
-    fixture(s, 3, false, 3, 0, 0, 0)
+
+    // Component-patched inputs/results still fail closed.
+    fixture(s, 4, false, 3, 0, 0, 0)
     for slot in 0u32..2u32 {
         for patch in [1u32, 0xffffffffu32] {
             marrow.sim_set_menu_item_meta(s, slot, patch)
@@ -199,7 +218,17 @@ test "Spare items, tag substitutions, component patches and carried items fail c
     assert press(s, 284, 73)
     marrow.sim_set_menu_item_meta(s, 1, 3)
     assert press(s, 297, 51)
-    assert actions(s) == 0
+    assert actions(s) == 1
+
+    // Creative mode players at a crafting table can also use the selector.
+    marrow.sim_set_menu_item_meta(s, 1, 0)
+    let creative = marrow.player_vitals_empty()
+    creative.game_mode = marrow.GAME_MODE_CREATIVE
+    creative.health = 20.0f32
+    marrow.sim_set_player_vitals(s, 0, .Some(creative))
+    fixture(s, 5, false, 2, 0, 0, 0)
+    frame(s)
+    assert press(s, 284, 73)
 }
 
 test "A stale row cannot send a display ID after a book change or menu change" {

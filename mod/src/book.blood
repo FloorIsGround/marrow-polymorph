@@ -29,7 +29,7 @@ priv fn candidate(r: marrow.RecipeInfo, box: Bounds) -> bool {
 priv fn fits(r: marrow.RecipeInfo, grid: Grid, box: Bounds) -> bool needs { marrow.Ui } {
     if !candidate(r, box) { return false }
     let rows = [0u16; 9]
-    let options = [0u64; 256]
+    let options = [0u64; 512]
     let cells = 0u64
     for i in 0u64..r.ingredient_count.to_u64() {
         let n = marrow.Ui.recipe_ingredient(r.id, i.to_u32(), mut options).to_u64()
@@ -45,7 +45,7 @@ priv fn fits(r: marrow.RecipeInfo, grid: Grid, box: Bounds) -> bool needs { marr
 }
 
 priv fn include_display(mut list: Matches, r: marrow.RecipeInfo) -> bool needs { marrow.Ui } {
-    let options = [0u64; 256]
+    let options = [0u64; 512]
     for i in 0u32..r.ingredient_count {
         let n = marrow.Ui.recipe_ingredient(r.id, i, mut options).to_u64()
         if n > options.len() { return false }

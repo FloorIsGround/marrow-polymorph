@@ -32,8 +32,7 @@ priv struct Bounds {
 
 priv fn id(name: str) -> u64 { std.hash.xxh64(name, 0u64) }
 
-// Equal layers and an inventory without spares rule out vanilla recipe
-// placement pulling another set of ingredients into the grid.
+// Track the minimum layer count across occupied slots so uneven stacks remain selectable.
 priv fn bounds(grid: Grid) -> Option<Bounds> {
     let left = 3u64
     let top = 3u64
@@ -47,8 +46,8 @@ priv fn bounds(grid: Grid) -> Option<Bounds> {
             if count != 0 { return .None }
             continue
         }
-        if count == 0 || count > 64 || (layers != 0 && layers != count) { return .None }
-        layers = count
+        if count == 0 || count > 64 { return .None }
+        if layers == 0 || count < layers { layers = count }
         occupied += 1
         let x = i % 3
         let y = i / 3

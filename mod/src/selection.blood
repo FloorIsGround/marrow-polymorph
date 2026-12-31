@@ -105,12 +105,45 @@ priv fn received(a: Table, b: Table) -> bool {
     true
 }
 
-priv fn deposited(a: Table, b: Table) -> bool {
-    if a.carried.count == 0 || b.carried.count != 0 || a.grid != b.grid { return false }
-    for i in 1u64..10u64 {
-        if a.equality[i] != b.equality[i] { return false }
+priv fn count_of(t: Table, item: u64, eq: u64) -> u64 {
+    let total = 0u64
+    for i in 0u64..9u64 {
+        if t.grid.items[i] == item && t.equality[i + 1] == eq { total += t.grid.counts[i].to_u64() }
     }
-    gained(a, b, a.carried, a.carried_eq)
+    for i in 0u64..36u64 {
+        if t.inventory[i].item == item && t.equality[i + 10] == eq { total += t.inventory[i].count.to_u64() }
+    }
+    if t.carried.item == item && t.carried_eq == eq { total += t.carried.count.to_u64() }
+    total
+}
+
+priv fn total_items(t: Table) -> u64 {
+    let total = t.carried.count.to_u64()
+    for i in 0u64..9u64 { total += t.grid.counts[i].to_u64() }
+    for i in 0u64..36u64 { total += t.inventory[i].count.to_u64() }
+    total
+}
+
+// Vanilla recipe placement only rearranges existing items between the grid,
+// inventory, and cursor. Confirm exact multiset conservation by (item, eq).
+priv fn conserved(a: Table, b: Table) -> bool {
+    if total_items(a) != total_items(b) { return false }
+    for i in 0u64..9u64 {
+        if a.grid.counts[i] > 0
+            && count_of(a, a.grid.items[i], a.equality[i + 1]) != count_of(b, a.grid.items[i], a.equality[i + 1]) {
+            return false
+        }
+    }
+    for i in 0u64..36u64 {
+        if a.inventory[i].count > 0
+            && count_of(a, a.inventory[i].item, a.equality[i + 10]) != count_of(b, a.inventory[i].item, a.equality[i + 10]) {
+            return false
+        }
+    }
+    if a.carried.count > 0 && count_of(a, a.carried.item, a.carried_eq) != count_of(b, a.carried.item, a.carried_eq) {
+        return false
+    }
+    true
 }
 
 priv fn expired(start: u64, now: u64, budget: u64) -> bool { now < start || now - start > budget }
@@ -123,7 +156,7 @@ priv fn reconcile(mut c: Client, t: Table, now: u64) -> bool needs { marrow.Menu
         return false
     }
     if c.phase is .Sent {
-        if (!unchanged_inputs(c.last, t) && !deposited(c.last, t)) || expired(c.since, now, 2_000_000_000) {
+        if !conserved(c.last, t) || expired(c.since, now, 2_000_000_000) {
             c.phase = .Denied
         } else if !changed_revision(c.last, t) { return true }
         else if t.result == c.choice.output { c.phase = .Confirmed }
