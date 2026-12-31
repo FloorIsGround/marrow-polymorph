@@ -3,7 +3,7 @@
   "module": "mod",
   "name": "Polymorph",
   "id": "polymorph",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "side": "client",
   "install": "Client only",
   "sdk": "^0.3.26",
